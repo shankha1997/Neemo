@@ -1,0 +1,14 @@
+* text=auto
+
+# Windows scripts keep CRLF so they run when checked out anywhere
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.nsh text eol=crlf
+
+# Binary assets
+*.png binary
+*.ico binary
+*.bmp binary
+*.ttf binary
+*.exe binary

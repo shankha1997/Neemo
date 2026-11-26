@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 360" width="1280" height="360" role="img" aria-labelledby="t d">
+  <title id="t">Neemo: every dev server on your machine, in one window</title>
+  <desc id="d">Banner with the tagline and the four things Neemo does: run, route, share and inspect.</desc>
+  <defs>
+    <clipPath id="card"><rect width="1280" height="360" rx="28"/></clipPath>
+    <radialGradient id="glowRed" cx="0.12" cy="0.1" r="0.75">
+      <stop offset="0" stop-color="#ef4f5f" stop-opacity="0.62"/>
+      <stop offset="1" stop-color="#ef4f5f" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowOrange" cx="0.55" cy="1.15" r="0.6">
+      <stop offset="0" stop-color="#e86c37" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#e86c37" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowPurple" cx="0.98" cy="0.05" r="0.7">
+      <stop offset="0" stop-color="#6c42c1" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#6c42c1" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f4606f"/>
+      <stop offset="1" stop-color="#e23744"/>
+    </linearGradient>
+    <linearGradient id="headline" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#ffd9de"/>
+    </linearGradient>
+    <pattern id="dots" width="26" height="26" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.1" fill="#ffffff" fill-opacity="0.07"/>
+    </pattern>
+  </defs>
+  <style>
+    text { font-family: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif; }
+    .mono { font-family: 'Cascadia Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace; }
+    .drift { animation: drift 14s ease-in-out infinite alternate; transform-origin: 640px 180px; }
+    .ping { animation: ping 2.4s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+    @keyframes drift { from { transform: translateX(-26px) scale(1); } to { transform: translateX(26px) scale(1.06); } }
+    @keyframes ping { 0% { transform: scale(1); opacity: 0.7; } 70%, 100% { transform: scale(2.6); opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .drift, .ping { animation: none; } }
+  </style>
+
+  <g clip-path="url(#card)">
+    <rect width="1280" height="360" fill="#121212"/>
+    <g class="drift">
+      <rect x="-80" width="1440" height="360" fill="url(#glowRed)"/>
+      <rect x="-80" width="1440" height="360" fill="url(#glowOrange)"/>
+      <rect x="-80" width="1440" height="360" fill="url(#glowPurple)"/>
+    </g>
+    <rect width="1280" height="360" fill="url(#dots)"/>
+
+    <!-- eyebrow -->
+    <g transform="translate(72 64)">
+      <rect width="286" height="34" rx="17" fill="#ffffff" fill-opacity="0.1" stroke="#ffffff" stroke-opacity="0.16"/>
+      <circle cx="20" cy="17" r="5" fill="#5fd47a" class="ping"/>
+      <circle cx="20" cy="17" r="5" fill="#5fd47a"/>
+      <text x="36" y="22.5" font-size="14" font-weight="600" fill="#f4f4f4" letter-spacing="0.3">Desktop app for Windows 10 / 11</text>
+    </g>
+
+    <!-- headline -->
+    <text x="72" y="158" font-size="44" font-weight="700" fill="url(#headline)" letter-spacing="-0.8">Every dev server on your machine.</text>
+    <text x="72" y="212" font-size="44" font-weight="700" fill="#ffffff" letter-spacing="-0.8">One window. One click.</text>
+
+    <!-- what it does -->
+    <g transform="translate(72 268)" font-size="16" font-weight="600">
+      <g>
+        <rect width="150" height="44" rx="12" fill="#5fd47a" fill-opacity="0.14" stroke="#5fd47a" stroke-opacity="0.4"/>
+        <path d="M22 14 L34 22 L22 30 Z" fill="#5fd47a"/>
+        <text x="46" y="27.5" fill="#a3f0b5">Run</text>
+        <text x="80" y="27.5" fill="#f4f4f4" fill-opacity="0.7" font-weight="400" font-size="14">projects</text>
+      </g>
+      <g transform="translate(166 0)">
+        <rect width="150" height="44" rx="12" fill="#9cc0ff" fill-opacity="0.14" stroke="#9cc0ff" stroke-opacity="0.4"/>
+        <g stroke="#9cc0ff" stroke-width="2" fill="none">
+          <circle cx="24" cy="14.5" r="3.5"/><circle cx="24" cy="29.5" r="3.5"/><line x1="24" y1="18" x2="24" y2="26"/>
+        </g>
+        <text x="40" y="27.5" fill="#9cc0ff">Route</text>
+        <text x="92" y="27.5" fill="#f4f4f4" fill-opacity="0.7" font-weight="400" font-size="14">ports</text>
+      </g>
+      <g transform="translate(332 0)">
+        <rect width="166" height="44" rx="12" fill="#f4a266" fill-opacity="0.14" stroke="#f4a266" stroke-opacity="0.4"/>
+        <g stroke="#f4a266" stroke-width="2" fill="#f4a266">
+          <line x1="22" y1="22" x2="34" y2="15"/><line x1="22" y1="22" x2="34" y2="29"/>
+          <circle cx="22" cy="22" r="3.5"/><circle cx="34" cy="15" r="3.5"/><circle cx="34" cy="29" r="3.5"/>
+        </g>
+        <text x="48" y="27.5" fill="#f4a266">Share</text>
+        <text x="98" y="27.5" fill="#f4f4f4" fill-opacity="0.7" font-weight="400" font-size="14">links</text>
+      </g>
+      <g transform="translate(514 0)">
+        <rect width="188" height="44" rx="12" fill="#b89df0" fill-opacity="0.16" stroke="#b89df0" stroke-opacity="0.45"/>
+        <path d="M16 22 h6 l4 -9 l6 18 l4 -9 h6" fill="none" stroke="#b89df0" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="52" y="27.5" fill="#b89df0">Inspect</text>
+        <text x="114" y="27.5" fill="#f4f4f4" fill-opacity="0.7" font-weight="400" font-size="14">requests</text>
+      </g>
+    </g>
+
+    <!-- mini window on the right -->
+    <g transform="translate(852 58)">
+      <rect width="356" height="244" rx="18" fill="#151515" fill-opacity="0.92" stroke="#ffffff" stroke-opacity="0.14"/>
+      <circle cx="24" cy="22" r="5" fill="#ff7e8b"/><circle cx="42" cy="22" r="5" fill="#f8d149"/><circle cx="60" cy="22" r="5" fill="#5fd47a"/>
+      <rect x="84" y="13" width="248" height="18" rx="9" fill="#ffffff" fill-opacity="0.07"/>
+      <text x="96" y="26" class="mono" font-size="10.5" fill="#b5b5b5">localhost:5173</text>
+      <line x1="0" y1="44" x2="356" y2="44" stroke="#ffffff" stroke-opacity="0.1"/>
+
+      <g font-size="13" class="mono">
+        <g transform="translate(18 62)">
+          <rect width="320" height="34" rx="9" fill="#ffffff" fill-opacity="0.05"/>
+          <circle cx="18" cy="17" r="4.5" fill="#5fd47a"/>
+          <text x="34" y="21.5" fill="#f4f4f4">storefront-web</text>
+          <rect x="250" y="7" width="58" height="20" rx="6" fill="#5fd47a" fill-opacity="0.16"/>
+          <text x="259" y="21.5" fill="#5fd47a" font-size="12">:5173</text>
+        </g>
+        <g transform="translate(18 104)">
+          <rect width="320" height="34" rx="9" fill="#ffffff" fill-opacity="0.05"/>
+          <circle cx="18" cy="17" r="4.5" fill="#5fd47a"/>
+          <text x="34" y="21.5" fill="#f4f4f4">orders-api</text>
+          <rect x="250" y="7" width="58" height="20" rx="6" fill="#5fd47a" fill-opacity="0.16"/>
+          <text x="259" y="21.5" fill="#5fd47a" font-size="12">:4000</text>
+        </g>
+        <g transform="translate(18 146)">
+          <rect width="320" height="34" rx="9" fill="#ffffff" fill-opacity="0.05"/>
+          <circle cx="18" cy="17" r="4.5" fill="#696969"/>
+          <text x="34" y="21.5" fill="#b5b5b5">payments-service</text>
+          <rect x="246" y="6" width="62" height="22" rx="7" fill="url(#accent)"/>
+          <path d="M258 12 L266 17 L258 22 Z" fill="#ffffff"/>
+          <text x="271" y="21.5" fill="#ffffff" font-size="12" font-family="'Segoe UI', system-ui, sans-serif" font-weight="600">Start</text>
+        </g>
+        <g transform="translate(18 196)" font-size="11.5">
+          <text x="4" y="12" fill="#5fd47a">GET</text><text x="44" y="12" fill="#b5b5b5">/api/products</text><text x="286" y="12" fill="#5fd47a">200</text>
+          <text x="4" y="32" fill="#f8d149">POST</text><text x="44" y="32" fill="#b5b5b5">/api/analytics/events</text><text x="286" y="32" fill="#5fd47a">202</text>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

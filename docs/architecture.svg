@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-labelledby="at ad">
+  <title id="at">How Neemo is put together</title>
+  <desc id="ad">Two windows (the app and the Neemo browser) talk to the Electron main process over IPC. The main process runs the services that find, start and watch your dev servers, forward their ports and record the browser's network traffic through the Chrome DevTools Protocol.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#9c9c9c"/>
+    </marker>
+    <linearGradient id="mainGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ef4f5f" stop-opacity="0.2"/>
+      <stop offset="1" stop-color="#6c42c1" stop-opacity="0.16"/>
+    </linearGradient>
+  </defs>
+  <style>
+    text { font-family: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif; fill: #f4f4f4; }
+    .h { font-size: 19px; font-weight: 700; }
+    .s { font-size: 13.5px; fill: #b5b5b5; }
+    .chip { font-size: 13.5px; font-weight: 600; }
+    .lbl { font-size: 12.5px; fill: #b5b5b5; font-style: italic; }
+    .tag { font-size: 11.5px; font-weight: 700; letter-spacing: 1.2px; }
+    .wire { stroke: #9c9c9c; stroke-width: 1.6; fill: none; }
+  </style>
+
+  <rect width="1280" height="640" rx="28" fill="#121212"/>
+  <rect x="0.5" y="0.5" width="1279" height="639" rx="27.5" fill="none" stroke="#2a2a2a"/>
+
+  <!-- ============ windows ============ -->
+  <text x="48" y="50" class="tag" fill="#9cc0ff" style="fill:#9cc0ff">WINDOWS (RENDERER PROCESSES)</text>
+
+  <g transform="translate(48 66)">
+    <rect width="560" height="118" rx="16" fill="#9cc0ff" fill-opacity="0.08" stroke="#9cc0ff" stroke-opacity="0.45"/>
+    <text x="24" y="38" class="h">Neemo app</text>
+    <text x="24" y="62" class="s">React 19 · Overview, Projects, Ports &amp; Sharing, Output, Settings</text>
+    <text x="24" y="84" class="s">Project workspace: Terminal · Devices · Network · Console · Sharing</text>
+    <text x="24" y="104" class="s">Command palette (Ctrl K)</text>
+  </g>
+
+  <g transform="translate(672 66)">
+    <rect width="560" height="118" rx="16" fill="#b89df0" fill-opacity="0.09" stroke="#b89df0" stroke-opacity="0.5"/>
+    <text x="24" y="38" class="h">Neemo browser</text>
+    <text x="24" y="62" class="s">One window per project · sandboxed Chromium page</text>
+    <text x="24" y="84" class="s">Real Chrome DevTools docked beside the page</text>
+    <text x="24" y="104" class="s">Auto-reconnect, find, zoom, downloads</text>
+  </g>
+
+  <!-- wires: windows <-> main -->
+  <path class="wire" d="M328 184 V236" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <text x="340" y="215" class="lbl">IPC · batched logs, requests, status</text>
+  <path class="wire" d="M952 184 V236" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <text x="964" y="215" class="lbl">IPC · Chrome DevTools Protocol</text>
+
+  <!-- ============ main process ============ -->
+  <g transform="translate(48 240)">
+    <rect width="1184" height="196" rx="18" fill="url(#mainGrad)" stroke="#ef4f5f" stroke-opacity="0.55"/>
+    <text x="24" y="30" class="tag" style="fill:#ff7e8b">ELECTRON MAIN PROCESS</text>
+
+    <g class="chip">
+      <!-- row 1 -->
+      <g transform="translate(24 48)">
+        <rect width="268" height="58" rx="12" fill="#151515" stroke="#3d3d3d"/>
+        <circle cx="22" cy="22" r="5" fill="#5fd47a"/>
+        <text x="38" y="26.5">Discovery + framework detector</text>
+        <text x="38" y="45" class="s" style="font-weight:400">scans folders, reads ports and scripts</text>
+      </g>
+      <g transform="translate(308 48)">
+        <rect width="268" height="58" rx="12" fill="#151515" stroke="#3d3d3d"/>
+        <circle cx="22" cy="22" r="5" fill="#5fd47a"/>
+        <text x="38" y="26.5">Process manager</text>
+        <text x="38" y="45" class="s" style="font-weight:400">start, stop, restart, reload watchdog</text>
+      </g>
+      <g transform="translate(592 48)">
+        <rect width="268" height="58" rx="12" fill="#151515" stroke="#3d3d3d"/>
+        <circle cx="22" cy="22" r="5" fill="#9cc0ff"/>
+        <text x="38" y="26.5">Port manager</text>
+        <text x="38" y="45" class="s" style="font-weight:400">conflicts, lookup, kill, adopt servers</text>
+      </g>
+      <g transform="translate(876 48)">
+        <rect width="284" height="58" rx="12" fill="#151515" stroke="#3d3d3d"/>
+        <circle cx="22" cy="22" r="5" fill="#f4a266"/>
+        <text x="38" y="26.5">Forwarding service</text>
+        <text x="38" y="45" class="s" style="font-weight:400">localhost, LAN proxy, public dev tunnel</text>
+      </g>
+      <!-- row 2 -->
+      <g transform="translate(24 120)">
+        <rect width="268" height="58" rx="12" fill="#151515" stroke="#3d3d3d"/>
+        <circle cx="22" cy="22" r="5" fill="#b89df0"/>
+        <text x="38" y="26.5">CDP recorder</text>
+        <text x="38" y="45" class="s" style="font-weight:400">exact requests, bodies, WebSockets</text>
+      </g>
+      <g transform="translate(308 120)">
+        <rect width="268" height="58" rx="12" fill="#151515" stroke="#3d3d3d"/>
+        <circle cx="22" cy="22" r="5" fill="#b89df0"/>
+        <text x="38" y="26.5">Network · console · log stores</text>
+        <text x="38" y="45" class="s" style="font-weight:400">bounded memory, lazy bodies</text>
+      </g>
+      <g transform="translate(592 120)">
+        <rect width="268" height="58" rx="12" fill="#151515" stroke="#3d3d3d"/>
+        <circle cx="22" cy="22" r="5" fill="#7acdcd"/>
+        <text x="38" y="26.5">Device manager</text>
+        <text x="38" y="45" class="s" style="font-weight:400">adb, Wi-Fi pairing, emulators, Metro</text>
+      </g>
+      <g transform="translate(876 120)">
+        <rect width="284" height="58" rx="12" fill="#151515" stroke="#3d3d3d"/>
+        <circle cx="22" cy="22" r="5" fill="#f8d149"/>
+        <text x="38" y="26.5">Storage + download manager</text>
+        <text x="38" y="45" class="s" style="font-weight:400">settings as JSON, files to Downloads</text>
+      </g>
+    </g>
+  </g>
+
+  <!-- wires: main -> machine -->
+  <path class="wire" d="M222 436 V492" marker-end="url(#arrow)"/>
+  <text x="234" y="469" class="lbl">spawn · netstat · taskkill</text>
+  <path class="wire" d="M640 436 V492" marker-end="url(#arrow)"/>
+  <text x="652" y="469" class="lbl">adb · Metro</text>
+  <path class="wire" d="M1058 436 V492" marker-end="url(#arrow)"/>
+  <text x="1070" y="469" class="lbl">TCP proxy · tunnel CLI</text>
+
+  <!-- ============ your machine ============ -->
+  <g transform="translate(48 496)">
+    <rect width="348" height="104" rx="16" fill="#5fd47a" fill-opacity="0.08" stroke="#5fd47a" stroke-opacity="0.45"/>
+    <text x="24" y="36" class="h">Your dev servers</text>
+    <text x="24" y="60" class="s">Angular · React · Next.js · Vue · Vite · Ionic · Node</text>
+    <text x="24" y="82" class="s">NestJS · .NET · Django · Flask · FastAPI · Spring</text>
+  </g>
+  <g transform="translate(466 496)">
+    <rect width="348" height="104" rx="16" fill="#7acdcd" fill-opacity="0.08" stroke="#7acdcd" stroke-opacity="0.45"/>
+    <text x="24" y="36" class="h">Android devices</text>
+    <text x="24" y="60" class="s">USB, Wi-Fi (QR or code pairing), emulators</text>
+    <text x="24" y="82" class="s">React Native and Ionic / Capacitor apps</text>
+  </g>
+  <g transform="translate(884 496)">
+    <rect width="348" height="104" rx="16" fill="#f4a266" fill-opacity="0.08" stroke="#f4a266" stroke-opacity="0.45"/>
+    <text x="24" y="36" class="h">Other people and devices</text>
+    <text x="24" y="60" class="s">Phones and PCs on your Wi-Fi</text>
+    <text x="24" y="82" class="s">Anyone with the public HTTPS link</text>
+  </g>
+</svg>

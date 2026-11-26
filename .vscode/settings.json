@@ -1,0 +1,19 @@
+{
+  // Build output. Cursor / VS Code are Electron apps: when they touch a file inside
+  // an .asar archive they open it as an archive and keep it open, and the next
+  // `npm run build:*` then fails to clear release\Neemo\win-unpacked.
+  "files.watcherExclude": {
+    "**/release/**": true,
+    "**/dist/**": true,
+    "**/dist-electron/**": true,
+    "**/node_modules/**": true
+  },
+  "files.exclude": {
+    "release": true
+  },
+  "search.exclude": {
+    "release": true,
+    "dist": true,
+    "dist-electron": true
+  }
+}

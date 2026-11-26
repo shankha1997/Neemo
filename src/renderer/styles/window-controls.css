@@ -1,0 +1,68 @@
+/*
+ * Neemo's window buttons (minimize / maximize / close), shared by the app window
+ * and the Neemo browser. Each window sets --titlebar-height to its top bar's
+ * height; the top bars pad their right side by --window-controls (tokens.css),
+ * which must equal this group's width: 3 × 26 + 2 × 4 gaps + 6 + 10 padding.
+ */
+.window-controls {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 6000;
+  height: var(--titlebar-height, 48px);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px 0 6px;
+  -webkit-app-region: no-drag;
+}
+
+.window-controls__btn {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  /* Same colour as the icon buttons beside them (refresh, theme). */
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), box-shadow var(--dur) var(--ease),
+    transform 140ms var(--ease-out);
+}
+.window-controls__btn svg {
+  transition: transform var(--dur) var(--ease-spring);
+}
+.window-controls__btn:hover {
+  background: var(--neutral-soft);
+  color: var(--text);
+}
+.window-controls__btn:hover svg {
+  transform: scale(1.12);
+}
+.window-controls__restore {
+  transform: scaleX(-1);
+}
+.window-controls__btn:hover .window-controls__restore {
+  transform: scaleX(-1) scale(1.12);
+}
+.window-controls__btn:active {
+  transform: scale(0.88);
+}
+.window-controls__btn:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+
+/* Close fills with Sushi red and its cross turns a quarter. */
+.window-controls__btn--close:hover {
+  background: var(--accent-gradient);
+  color: #fff;
+  box-shadow: 0 2px 10px var(--accent-glow);
+}
+.window-controls__btn--close:hover svg {
+  transform: rotate(90deg);
+}

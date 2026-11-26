@@ -1,0 +1,144 @@
+export const IPC_CHANNELS = {
+  // Project operations
+  PROJECTS_SCAN: 'projects:scan',
+  PROJECTS_GET_ALL: 'projects:get-all',
+  PROJECTS_GET_BY_ID: 'projects:get-by-id',
+  PROJECTS_START: 'projects:start',
+  PROJECTS_STOP: 'projects:stop',
+  PROJECTS_RESTART: 'projects:restart',
+  PROJECTS_UPDATE_CONFIG: 'projects:update-config',
+  PROJECTS_OPEN_FOLDER: 'projects:open-folder',
+  PROJECTS_OPEN_BROWSER: 'projects:open-browser',
+  PROJECTS_OPEN_DEVTOOLS: 'projects:open-devtools',
+  PROJECTS_OPEN_TERMINAL: 'projects:open-terminal',
+  PROJECTS_RESOLVE_PORT_CONFLICT: 'projects:resolve-port-conflict',
+  PROJECTS_PING_HTTP: 'projects:ping-http',
+
+  // Port forwarding operations
+  PORTS_GET_FORWARDS: 'ports:get-forwards',
+  PORTS_START_FORWARD: 'ports:start-forward',
+  PORTS_STOP_FORWARD: 'ports:stop-forward',
+  PORTS_CHECK_AVAILABILITY: 'ports:check-availability',
+  PORTS_GET_ACTIVE_ALLOCATIONS: 'ports:get-active-allocations',
+  PORTS_KILL_PROCESS: 'ports:kill-process',
+  PORTS_GET_CONNECTIONS: 'ports:get-connections',
+  PORTS_FIND_PROCESS: 'ports:find-process',
+
+  // Public links: Neemo's bundled dev tunnel CLI and its GitHub sign-in
+  TUNNEL_GET_STATUS: 'tunnel:get-status',
+  TUNNEL_SIGN_IN: 'tunnel:sign-in',
+  TUNNEL_CANCEL_SIGN_IN: 'tunnel:cancel-sign-in',
+  TUNNEL_SIGN_OUT: 'tunnel:sign-out',
+
+  // Mobile devices (Android, through adb)
+  DEVICES_GET: 'devices:get',
+  DEVICES_LIST_EMULATORS: 'devices:list-emulators',
+  DEVICES_LAUNCH_EMULATOR: 'devices:launch-emulator',
+  DEVICES_PAIR: 'devices:pair',
+  DEVICES_CONNECT: 'devices:connect',
+  DEVICES_DISCONNECT: 'devices:disconnect',
+  /** Switch a USB device to Wi-Fi debugging (adb tcpip 5555, then connect to its Wi-Fi address). */
+  DEVICES_ENABLE_WIFI: 'devices:enable-wifi',
+  /** "Pair device with QR code": returns the QR text, then pushes EVENT_DEVICE_PAIRING. */
+  DEVICES_QR_START: 'devices:qr-start',
+  DEVICES_QR_CANCEL: 'devices:qr-cancel',
+  /** Build, install and launch a mobile project on a device (output goes to the project's Terminal). */
+  DEVICES_RUN: 'devices:run',
+  DEVICES_RUN_CANCEL: 'devices:run-cancel',
+  DEVICES_RUN_GET: 'devices:run-get',
+  /** Reload / dev menu / React Native DevTools / inspect the WebView (MobileDevAction). */
+  DEVICES_DEV_ACTION: 'devices:dev-action',
+
+  // Settings & Storage
+  SETTINGS_GET: 'settings:get',
+  SETTINGS_SAVE: 'settings:save',
+  DIALOG_SELECT_DIRECTORY: 'dialog:select-directory',
+  SHELL_OPEN_EXTERNAL: 'shell:open-external',
+  /** Open Neemo when the user signs in to Windows: read / change (StartupStatus). */
+  STARTUP_GET: 'startup:get',
+  STARTUP_SET: 'startup:set',
+  /** Really tries to reach the internet (boolean) — navigator.onLine only knows about the adapter. */
+  NET_CHECK_ONLINE: 'net:check-online',
+
+  // Logs
+  LOGS_GET_BY_PROJECT: 'logs:get-by-project',
+  LOGS_CLEAR_BY_PROJECT: 'logs:clear-by-project',
+  LOGS_CLEAR_ALL: 'logs:clear-all',
+
+  // Network traffic captured from the Neemo browser (Chrome DevTools Protocol)
+  NETWORK_GET_REQUESTS: 'network:get-requests',
+  NETWORK_CLEAR_REQUESTS: 'network:clear-requests',
+  NETWORK_GET_DETAILS: 'network:get-details',
+  NETWORK_GET_PAGE_LOADS: 'network:get-page-loads',
+
+  // Browser console captured from the Neemo browser
+  CONSOLE_GET: 'console:get',
+  CONSOLE_CLEAR: 'console:clear',
+
+  /**
+   * Renderer → main (send): the projects whose network / console feeds the
+   * app window is showing. Batches for other projects are not pushed — the
+   * window loads a project's history when it starts showing it.
+   */
+  FEEDS_WATCH: 'feeds:watch',
+
+  // Browser sessions
+  BROWSER_GET_SESSIONS: 'browser:get-sessions',
+
+  // Push notifications (Main -> Renderer)
+  EVENT_PROJECT_STATUS: 'event:project-status',
+  EVENT_PROJECT_LOG_BATCH: 'event:project-log-batch',
+  EVENT_PORT_FORWARD_UPDATED: 'event:port-forward-updated',
+  EVENT_TUNNEL_STATUS: 'event:tunnel-status',
+  EVENT_SCAN_PROGRESS: 'event:scan-progress',
+  EVENT_DEVICE_PAIRING: 'event:device-pairing',
+  EVENT_DEVICE_RUN: 'event:device-run',
+  EVENT_NETWORK_BATCH: 'event:network-batch',
+  EVENT_NETWORK_CLEARED: 'event:network-cleared',
+  EVENT_CONSOLE_BATCH: 'event:console-batch',
+  EVENT_PAGE_LOAD: 'event:page-load',
+  EVENT_BROWSER_SESSION: 'event:browser-session',
+  /** Settings changed outside the app window (e.g. the Neemo browser's theme switch). */
+  EVENT_SETTINGS_CHANGED: 'event:settings-changed'
+} as const;
+
+/**
+ * Channels used by the Neemo browser window (simulator.html + preload/simulator.ts).
+ */
+export const SIM_CHANNELS = {
+  GET_CONFIG: 'sim:get-config',
+  ATTACH: 'sim:attach',
+  ATTACH_DEVTOOLS: 'sim:attach-devtools',
+  /** Close the DevTools frontend (it has been collapsed for a while) to free its memory. */
+  RELEASE_DEVTOOLS: 'sim:release-devtools',
+  DEVTOOLS_BOUNDS: 'sim:devtools-bounds',
+  SHOW_DEVTOOLS_PANEL: 'sim:show-devtools-panel',
+  OPEN_EXTERNAL: 'sim:open-external',
+  PROBE: 'sim:probe',
+  START_PROJECT: 'sim:start-project',
+  FOCUS_MAIN: 'sim:focus-main',
+  /** Toolbar dark/light switch — saves Neemo's theme setting. */
+  SET_THEME: 'sim:set-theme',
+  /** Download manager: list ({ items, directory }) and actions on one item or the list. */
+  DOWNLOADS_LIST: 'sim:downloads-list',
+  DOWNLOADS_ACTION: 'sim:downloads-action',
+  /** main -> simulator */
+  COMMAND: 'sim:command',
+  STATS: 'sim:stats',
+  PROJECT: 'sim:project',
+  DEVTOOLS_CLOSED: 'sim:devtools-closed',
+  /** Neemo's theme setting changed ('dark' | 'light' | 'system'). */
+  THEME: 'sim:theme',
+  /** The project's download list changed (DownloadEntry[]). */
+  DOWNLOADS: 'sim:downloads'
+} as const;
+
+/** Neemo's own window buttons (any Neemo window ↔ main); each acts on the window that sent it. */
+export const WINDOW_CHANNELS = {
+  MINIMIZE: 'window:minimize',
+  TOGGLE_MAXIMIZE: 'window:toggle-maximize',
+  CLOSE: 'window:close',
+  IS_MAXIMIZED: 'window:is-maximized',
+  /** main -> window: it was maximized or restored (boolean). */
+  MAXIMIZED_CHANGED: 'event:window-maximized'
+} as const;

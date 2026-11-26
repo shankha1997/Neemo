@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-electron/
+release/
+*.tsbuildinfo
+
+# Dev tunnel CLI: a Microsoft binary, not redistributed here.
+# Get it with: powershell -ExecutionPolicy Bypass -File tools\get-tunnel-cli.ps1
+bin/*
+!bin/README.md
+
+# Logs
+*.log
+msi_log.txt
+npm-debug.log*
+
+# Local environment and editor state
+.env
+.env.*
+!.env.example
+.vscode/*
+!.vscode/settings.json
+.idea/
+.claude/
+*.swp
+
+# OS files
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Test output
+coverage/

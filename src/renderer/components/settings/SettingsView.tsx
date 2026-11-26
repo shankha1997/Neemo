@@ -1,0 +1,229 @@
+import React, { useEffect, useState } from 'react';
+import { FolderOpen, Monitor, Moon, RefreshCw, Sun, Trash2, CircleCheck } from 'lucide-react';
+import { useProjectHub } from '../../context/ProjectHubContext';
+import { Button, IconButton, Kbd, Segmented, Switch } from '../ui';
+import { folderName } from '../../lib/format';
+import { useStartup } from '../../store/startup';
+
+const SHORTCUTS: Array<[string, string]> = [
+  ['Ctrl K', 'Search projects and actions'],
+  ['Ctrl ,', 'Open settings'],
+  ['Alt ←', 'Go back'],
+  ['F12', 'Toggle DevTools in the Neemo browser'],
+  ['Ctrl R / Ctrl Shift R', 'Reload / hard reload the page in the Neemo browser'],
+  ['Ctrl L', 'Focus the address bar in the Neemo browser'],
+  ['Ctrl Shift J', 'Open the Console in the Neemo browser']
+];
+
+export const SettingsView: React.FC = () => {
+  const { settings, saveSettings, selectDirectory, scanProjects, isScanning, projects, toast } = useProjectHub();
+  const startup = useStartup();
+  const [depth, setDepth] = useState(settings?.maxScanDepth ?? 4);
+  const [savedFlash, setSavedFlash] = useState(false);
+
+  useEffect(() => {
+    if (settings) setDepth(settings.maxScanDepth);
+  }, [settings?.maxScanDepth]);
+
+  if (!settings) return null;
+
+  const flashSaved = () => {
+    setSavedFlash(true);
+    window.setTimeout(() => setSavedFlash(false), 1400);
+  };
+  const save = async (partial: Parameters<typeof saveSettings>[0]) => {
+    await saveSettings(partial, { silent: true });
+    flashSaved();
+  };
+
+  const others = settings.rootDirectories.filter(d => d !== settings.activeRootDirectory);
+
+  return (
+    <div className="page page--narrow">
+      <div className="page__header">
+        <div>
+          <h1 className="page__title">Settings</h1>
+          <p className="page__subtitle">Changes are saved automatically.</p>
+        </div>
+        {savedFlash && (
+          <span className="page__actions row text-success" style={{ fontSize: 'var(--text-sm)', gap: 6 }}>
+            <CircleCheck size={15} /> Saved
+          </span>
+        )}
+      </div>
+
+      <div className="card">
+        <div className="card__body">
+          <div className="form-row">
+            <div>
+              <div className="form-row__label">Projects folder</div>
+              <div className="form-row__desc">Neemo scans this folder for projects. {projects.length} found.</div>
+            </div>
+            <div className="col" style={{ gap: 10 }}>
+              <div className="share-url" style={{ fontFamily: 'var(--font-sans)' }}>
+                <FolderOpen size={15} className="subtle" />
+                <span className="grow truncate selectable" title={settings.activeRootDirectory}>
+                  {settings.activeRootDirectory || 'No folder selected'}
+                </span>
+              </div>
+              <div className="row">
+                <Button size="sm" icon={<FolderOpen size={13} />} onClick={() => selectDirectory()}>
+                  Choose folder
+                </Button>
+                <Button size="sm" variant="ghost" icon={<RefreshCw size={13} />} loading={isScanning} disabled={!settings.activeRootDirectory} onClick={() => scanProjects()}>
+                  Rescan now
+                </Button>
+              </div>
+              {others.length > 0 && (
+                <div className="col" style={{ gap: 6, marginTop: 4 }}>
+                  <span className="field__label">Recent folders</span>
+                  {others.map(dir => (
+                    <div key={dir} className="row" style={{ gap: 6 }}>
+                      <span className="grow truncate subtle" style={{ fontSize: 'var(--text-sm)' }} title={dir}>
+                        {folderName(dir)} <span className="subtle" style={{ fontSize: 'var(--text-xs)' }}>— {dir}</span>
+                      </span>
+                      <Button size="xs" onClick={() => scanProjects(dir)}>
+                        Switch
+                      </Button>
+                      <IconButton label="Remove from recent folders" size="xs" onClick={() => save({ rootDirectories: settings.rootDirectories.filter(d => d !== dir) })}>
+                        <Trash2 size={12} />
+                      </IconButton>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="form-row">
+            <div>
+              <div className="form-row__label">Scan depth</div>
+              <div className="form-row__desc">How many folder levels Neemo looks into. Increase it if nested projects are missing.</div>
+            </div>
+            <div className="row" style={{ gap: 14 }}>
+              <input
+                type="range"
+                min={1}
+                max={8}
+                value={depth}
+                style={{ width: 240, accentColor: 'var(--accent)' }}
+                onChange={e => setDepth(Number(e.target.value))}
+                onPointerUp={() => depth !== settings.maxScanDepth && save({ maxScanDepth: depth })}
+                onKeyUp={() => depth !== settings.maxScanDepth && save({ maxScanDepth: depth })}
+              />
+              <span className="mono" style={{ minWidth: 70 }}>
+                {depth} {depth === 1 ? 'level' : 'levels'}
+              </span>
+            </div>
+          </div>
+
+          <div className="form-row">
+            <div>
+              <div className="form-row__label">Scan on startup</div>
+              <div className="form-row__desc">Refresh the project list every time Neemo opens.</div>
+            </div>
+            <div style={{ paddingTop: 4 }}>
+              <Switch checked={settings.autoScanOnStartup} onChange={v => save({ autoScanOnStartup: v })} label={settings.autoScanOnStartup ? 'On' : 'Off'} />
+            </div>
+          </div>
+
+          {startup.status?.supported && (
+            <div className="form-row">
+              <div>
+                <div className="form-row__label">Start with Windows</div>
+                <div className="form-row__desc">
+                  Open Neemo automatically when you sign in to Windows. Switch it off here at any time, or in Windows Settings › Apps › Startup.
+                </div>
+              </div>
+              <div style={{ paddingTop: 4 }}>
+                <Switch
+                  checked={startup.status.enabled}
+                  onChange={async v => {
+                    const next = await startup.setEnabled(v);
+                    if (next?.enabled === v) flashSaved();
+                    else toast('Windows did not accept the change. Check Settings › Apps › Startup.', 'error');
+                  }}
+                  label={startup.status.enabled ? 'On' : 'Off'}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="section__header" style={{ marginTop: 28 }}>
+        <h2 className="section__title">Neemo browser</h2>
+      </div>
+      <div className="card">
+        <div className="card__body">
+          <div className="form-row">
+            <div>
+              <div className="form-row__label">Open automatically</div>
+              <div className="form-row__desc">Open frontend projects in the Neemo browser as soon as their dev server is ready.</div>
+            </div>
+            <div style={{ paddingTop: 4 }}>
+              <Switch
+                checked={settings.openBrowserOnStart !== false}
+                onChange={v => save({ openBrowserOnStart: v })}
+                label={settings.openBrowserOnStart !== false ? 'On' : 'Off'}
+              />
+            </div>
+          </div>
+          <div className="form-row">
+            <div>
+              <div className="form-row__label">How capture works</div>
+            </div>
+            <p className="subtle" style={{ fontSize: 'var(--text-sm)', lineHeight: 1.6 }}>
+              The Neemo browser is Chromium running your app exactly like Chrome — no scripts are injected. Chromium DevTools is docked inside it
+              from the first request, and Neemo reads the same data through the Chrome DevTools Protocol: real request headers (including
+              cookies), payloads, responses and timings. “Copy as cURL” therefore replays a request identically in Bruno, Postman or a terminal.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="section__header" style={{ marginTop: 28 }}>
+        <h2 className="section__title">Appearance</h2>
+      </div>
+      <div className="card">
+        <div className="card__body">
+          <div className="form-row">
+            <div>
+              <div className="form-row__label">Theme</div>
+              <div className="form-row__desc">System follows your Windows setting.</div>
+            </div>
+            <div>
+              <Segmented
+                value={settings.theme}
+                onChange={v => save({ theme: v })}
+                options={[
+                  { value: 'dark', label: 'Dark', icon: <Moon size={13} /> },
+                  { value: 'light', label: 'Light', icon: <Sun size={13} /> },
+                  { value: 'system', label: 'System', icon: <Monitor size={13} /> }
+                ]}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="section__header" style={{ marginTop: 28 }}>
+        <h2 className="section__title">Keyboard shortcuts</h2>
+      </div>
+      <div className="card">
+        <div className="card__body">
+          <div className="kv" style={{ gridTemplateColumns: 'minmax(180px, max-content) 1fr' }}>
+            {SHORTCUTS.map(([keys, desc]) => (
+              <React.Fragment key={keys}>
+                <dt>
+                  <Kbd>{keys}</Kbd>
+                </dt>
+                <dd className="muted">{desc}</dd>
+              </React.Fragment>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

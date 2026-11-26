@@ -1,0 +1,265 @@
+/*
+ * Neemo design tokens — built on Zomato's Sushi design system.
+ *
+ * The --sushi-* primitives are the colour ramps, shadows and motion values
+ * from Sushi's web kit (npm `sushiweb`, tokens/). The semantic tokens below
+ * map them to light and dark. Dark is the default; [data-theme='light']
+ * overrides. Every component reads colours from the semantic tokens only.
+ */
+:root {
+  /* ---- Sushi primitives ------------------------------------------------ */
+  --sushi-black: #1c1c1c;
+  --sushi-white: #ffffff;
+
+  --sushi-red-50: #fff6f7;
+  --sushi-red-100: #ffedef;
+  --sushi-red-200: #ffdbe0;
+  --sushi-red-300: #ffb1c0;
+  --sushi-red-400: #ff7e8b;
+  --sushi-red-500: #ef4f5f;
+  --sushi-red: #e23744; /* Zomato brand red */
+  --sushi-red-600: #e03546;
+  --sushi-red-700: #bf2938;
+  --sushi-red-800: #7d1b23;
+  --sushi-red-900: #4f191e;
+
+  --sushi-grey-50: #fcfcfc;
+  --sushi-grey-100: #f8f8f8;
+  --sushi-grey-200: #e8e8e8;
+  --sushi-grey-300: #cfcfcf;
+  --sushi-grey-400: #b5b5b5;
+  --sushi-grey-500: #9c9c9c;
+  --sushi-grey-600: #828282;
+  --sushi-grey-700: #696969;
+  --sushi-grey-800: #4f4f4f;
+  --sushi-grey-900: #363636;
+
+  --sushi-green-100: #ebffef;
+  --sushi-green-300: #a3f0b5;
+  --sushi-green-400: #5fd47a;
+  --sushi-green-500: #3ab757;
+  --sushi-green-600: #24963f;
+  --sushi-green-700: #267e3e;
+
+  --sushi-yellow-100: #fefaec;
+  --sushi-yellow-300: #fcdf82;
+  --sushi-yellow-400: #f8d149;
+  --sushi-yellow-500: #f3c117;
+  --sushi-yellow-600: #e9b501;
+  --sushi-yellow-700: #dc9d09;
+  --sushi-yellow-800: #a16e17;
+
+  --sushi-orange-300: #f4a266;
+  --sushi-orange-400: #ed8449;
+  --sushi-orange-500: #e86c37;
+  --sushi-orange-600: #ce501a;
+
+  --sushi-blue-300: #9cc0ff;
+  --sushi-blue-400: #538cee;
+  --sushi-blue-500: #256fef;
+  --sushi-blue-600: #1155cb;
+
+  --sushi-teal-300: #7acdcd;
+  --sushi-teal-400: #12a2ab;
+  --sushi-teal-500: #119199;
+  --sushi-teal-600: #0a757c;
+
+  --sushi-purple-300: #b89df0;
+  --sushi-purple-400: #8d68d6;
+  --sushi-purple-500: #6c42c1;
+
+  --sushi-pink-400: #ff6e9e;
+  --sushi-pink-500: #eb447c;
+
+  /* ---- Dark theme (default) -------------------------------------------- */
+  color-scheme: dark;
+
+  /* Surfaces: chrome is the window behind the sidebar; bg is the content panel. */
+  --chrome: #0e0e0e;
+  --bg: #151515;
+  --bg-sunken: #0f0f0f;
+  --bg-elevated: #1c1c1c;
+  --surface: #1c1c1c;
+  --surface-hover: #222222;
+  --surface-2: #272727;
+  --surface-3: #363636;
+  --overlay: rgba(0, 0, 0, 0.6);
+
+  /* Lines */
+  --border: #2a2a2a;
+  --border-strong: #3d3d3d;
+  --border-focus: var(--sushi-teal-400);
+
+  /* Text */
+  --text: #f4f4f4;
+  --text-2: #b5b5b5;
+  --text-3: #868686;
+  --text-4: #5e5e5e;
+  --text-on-accent: #ffffff;
+
+  /* Brand (Sushi red) */
+  --accent: var(--sushi-red-500);
+  --accent-hover: #f46573;
+  --accent-strong: var(--sushi-red);
+  --accent-soft: rgba(239, 79, 95, 0.16);
+  --accent-softer: rgba(239, 79, 95, 0.09);
+  --accent-ring: rgba(18, 162, 171, 0.4);
+  --accent-glow: rgba(239, 79, 95, 0.38);
+  --accent-gradient: linear-gradient(135deg, #f4606f 0%, #e23744 100%);
+
+  /* Semantic */
+  --success: var(--sushi-green-400);
+  --success-soft: rgba(95, 212, 122, 0.14);
+  --success-border: rgba(95, 212, 122, 0.34);
+  --warning: var(--sushi-yellow-400);
+  --warning-soft: rgba(248, 209, 73, 0.13);
+  --warning-border: rgba(248, 209, 73, 0.32);
+  --danger: var(--sushi-red-400);
+  --danger-soft: rgba(255, 126, 139, 0.13);
+  --danger-border: rgba(255, 126, 139, 0.34);
+  --info: var(--sushi-blue-300);
+  --info-soft: rgba(156, 192, 255, 0.14);
+  --neutral-soft: rgba(181, 181, 181, 0.12);
+
+  /* Decorative tones (stat tiles, hero) */
+  --tone-red: var(--sushi-red-400);
+  --tone-red-soft: rgba(255, 126, 139, 0.14);
+  --tone-green: var(--sushi-green-400);
+  --tone-green-soft: rgba(95, 212, 122, 0.14);
+  --tone-blue: var(--sushi-blue-300);
+  --tone-blue-soft: rgba(156, 192, 255, 0.14);
+  --tone-purple: var(--sushi-purple-300);
+  --tone-purple-soft: rgba(184, 157, 240, 0.15);
+  --tone-orange: var(--sushi-orange-300);
+  --tone-orange-soft: rgba(244, 162, 102, 0.15);
+  --tone-teal: var(--sushi-teal-300);
+  --tone-teal-soft: rgba(122, 205, 205, 0.14);
+  --hero-a: rgba(239, 79, 95, 0.34);
+  --hero-b: rgba(232, 108, 55, 0.22);
+  --hero-c: rgba(108, 66, 193, 0.26);
+
+  /* Code / data colours */
+  --code-key: var(--sushi-blue-300);
+  --code-string: var(--sushi-green-300);
+  --code-number: var(--sushi-orange-300);
+  --code-bool: var(--sushi-purple-300);
+  --code-null: #8a8a8a;
+  --code-bg: #101010;
+  --terminal-bg: #0c0c0c;
+
+  /* HTTP methods */
+  --method-get: var(--sushi-green-400);
+  --method-post: var(--sushi-yellow-400);
+  --method-put: var(--sushi-blue-300);
+  --method-patch: var(--sushi-purple-300);
+  --method-delete: var(--sushi-red-400);
+
+  /* Width of Neemo's window buttons (minimize / maximize / close), which sit fixed in the
+     top-right corner of every window. Top bars pad their right side by this.
+     Keep equal to the .window-controls group in window-controls.css. */
+  --window-controls: 102px;
+
+  /* Shape */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-2xl: 24px;
+  --radius-full: 999px;
+
+  /* Elevation (Sushi box shadows, tuned per theme) */
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.42), 0 1px 4px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.6), 0 8px 24px rgba(0, 0, 0, 0.4);
+  --shadow-focus: 0 0 0 3px var(--accent-ring);
+  --shadow-accent: 0 6px 18px var(--accent-glow);
+
+  /* Motion (Sushi: 0.15s / 0.25s on cubic-bezier(0.4, 0, 0.2, 1)) */
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dur-fast: 150ms;
+  --dur: 250ms;
+  --dur-slow: 420ms;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --chrome: #f3f3f3;
+  --bg: #ffffff;
+  --bg-sunken: #f4f4f4;
+  --bg-elevated: #ffffff;
+  --surface: #ffffff;
+  --surface-hover: var(--sushi-grey-50);
+  --surface-2: #f3f3f3;
+  --surface-3: var(--sushi-grey-200);
+  --overlay: rgba(28, 28, 28, 0.4);
+
+  --border: #ebebeb;
+  --border-strong: #d9d9d9;
+  --border-focus: var(--sushi-teal-500);
+
+  --text: var(--sushi-black);
+  --text-2: var(--sushi-grey-800);
+  --text-3: #727272;
+  --text-4: #a3a3a3;
+
+  --accent: var(--sushi-red);
+  --accent-hover: var(--sushi-red-500);
+  --accent-strong: var(--sushi-red-700);
+  --accent-soft: rgba(226, 55, 68, 0.09);
+  --accent-softer: rgba(226, 55, 68, 0.05);
+  --accent-ring: rgba(17, 145, 153, 0.3);
+  --accent-glow: rgba(226, 55, 68, 0.3);
+  --accent-gradient: linear-gradient(135deg, #ef4f5f 0%, #e23744 100%);
+
+  --success: var(--sushi-green-600);
+  --success-soft: rgba(36, 150, 63, 0.1);
+  --success-border: rgba(36, 150, 63, 0.3);
+  --warning: #a8740a;
+  --warning-soft: rgba(233, 181, 1, 0.16);
+  --warning-border: rgba(220, 157, 9, 0.4);
+  --danger: var(--sushi-red-700);
+  --danger-soft: rgba(191, 41, 56, 0.08);
+  --danger-border: rgba(191, 41, 56, 0.28);
+  --info: var(--sushi-blue-600);
+  --info-soft: rgba(37, 111, 239, 0.09);
+  --neutral-soft: rgba(28, 28, 28, 0.06);
+
+  --tone-red: var(--sushi-red);
+  --tone-red-soft: var(--sushi-red-100);
+  --tone-green: var(--sushi-green-600);
+  --tone-green-soft: var(--sushi-green-100);
+  --tone-blue: var(--sushi-blue-500);
+  --tone-blue-soft: #edf4ff;
+  --tone-purple: var(--sushi-purple-500);
+  --tone-purple-soft: #f5ecff;
+  --tone-orange: var(--sushi-orange-600);
+  --tone-orange-soft: #fff1e6;
+  --tone-teal: var(--sushi-teal-600);
+  --tone-teal-soft: #e5f3f3;
+  --hero-a: rgba(255, 126, 139, 0.42);
+  --hero-b: rgba(244, 162, 102, 0.36);
+  --hero-c: rgba(184, 157, 240, 0.38);
+
+  --code-key: var(--sushi-blue-600);
+  --code-string: var(--sushi-green-700);
+  --code-number: var(--sushi-orange-600);
+  --code-bool: var(--sushi-purple-500);
+  --code-null: #7a7a7a;
+  --code-bg: var(--sushi-grey-100);
+  --terminal-bg: #141414;
+
+  --method-get: var(--sushi-green-600);
+  --method-post: #a8740a;
+  --method-put: var(--sushi-blue-600);
+  --method-patch: var(--sushi-purple-500);
+  --method-delete: var(--sushi-red-700);
+
+  /* Sushi box.shadow z4 / z16 / z32, softened */
+  --shadow-sm: 0 1px 4px rgba(28, 28, 28, 0.06);
+  --shadow-md: 0 4px 16px rgba(28, 28, 28, 0.1), 0 1px 4px rgba(28, 28, 28, 0.05);
+  --shadow-lg: 0 16px 48px rgba(28, 28, 28, 0.18), 0 4px 12px rgba(28, 28, 28, 0.08);
+}

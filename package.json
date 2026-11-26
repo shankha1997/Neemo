@@ -1,0 +1,135 @@
+{
+  "name": "neemo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A desktop control centre for every dev project on your machine: find, start and stop them, manage ports, share them on your LAN or the internet, and debug them in a built-in browser with network capture.",
+  "main": "dist-electron/main/index.js",
+  "author": "Neemo",
+  "license": "MIT",
+  "homepage": "https://github.com/shankha1997/Neemo#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shankha1997/Neemo.git"
+  },
+  "bugs": {
+    "url": "https://github.com/shankha1997/Neemo/issues"
+  },
+  "keywords": [
+    "electron",
+    "react",
+    "typescript",
+    "developer-tools",
+    "dev-server",
+    "process-manager",
+    "port-manager",
+    "port-forwarding",
+    "dev-tunnels",
+    "network-inspector",
+    "windows"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "test": "vitest run --config vitest.config.ts",
+    "test:watch": "vitest",
+    "prepackage": "node tools/clean-msi.cjs",
+    "package": "npm run build && electron-builder --win --dir",
+    "predist": "node tools/clean-msi.cjs",
+    "dist": "npm run build && electron-builder --win",
+    "clean:msi": "node tools/clean-msi.cjs",
+    "prebuild:msi": "node tools/clean-msi.cjs",
+    "build:msi": "npm run build && electron-builder --win msi",
+    "prebuild:exe": "node tools/clean-msi.cjs",
+    "build:exe": "npm run build && electron-builder --win nsis",
+    "prebuild:all": "node tools/clean-msi.cjs",
+    "build:all": "npm run build && electron-builder --win msi nsis",
+    "prebuild:portable": "node tools/clean-msi.cjs",
+    "build:portable": "npm run build && electron-builder --win portable",
+    "prebuild:unpacked": "node tools/clean-msi.cjs",
+    "build:unpacked": "npm run build && electron-builder --win --dir"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/qrcode": "^1.5.5",
+    "@types/react": "^19.0.2",
+    "@types/react-dom": "^19.0.2",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8",
+    "lucide-react": "^0.468.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.3",
+    "vite-plugin-electron": "^0.29.0",
+    "vite-plugin-electron-renderer": "^0.14.6",
+    "vitest": "^2.1.8"
+  },
+  "build": {
+    "appId": "com.neemo.desktop",
+    "productName": "Neemo",
+    "npmRebuild": false,
+    "directories": {
+      "output": "release/Neemo",
+      "buildResources": "build"
+    },
+    "extraResources": [
+      "neemo.ico",
+      "neemo.png",
+      {
+        "from": "bin",
+        "to": "bin",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "package.json",
+      "neemo.ico",
+      "neemo.png"
+    ],
+    "win": {
+      "target": [
+        "msi",
+        "nsis"
+      ],
+      "icon": "neemo.ico"
+    },
+    "msi": {
+      "oneClick": false,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Neemo"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Neemo",
+      "uninstallDisplayName": "Neemo",
+      "installerIcon": "../neemo.ico",
+      "uninstallerIcon": "../neemo.ico",
+      "installerHeaderIcon": "../neemo.ico",
+      "installerHeader": "installerHeader.bmp",
+      "installerSidebar": "installerSidebar.bmp",
+      "uninstallerSidebar": "uninstallerSidebar.bmp",
+      "include": "installer.nsh",
+      "deleteAppDataOnUninstall": false
+    }
+  },
+  "allowScripts": {
+    "electron": true,
+    "esbuild": true
+  }
+}
