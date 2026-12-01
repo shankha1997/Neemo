@@ -29,8 +29,10 @@ import {
   parseBatteryInfo,
   parseDisplayMetrics,
   parseForegroundApp,
+  parseInputMethodState,
   parseLogcatLine,
-  parseUiAutomatorXml
+  parseUiAutomatorXml,
+  type InputMethodState
 } from './adb-parsers';
 
 function quoteShellArg(value: string): string {
@@ -92,9 +94,25 @@ export class AdbMirrorAdapter {
   public readonly socketClient: AdbSocketClient;
   private readonly activeMirrorDevices = new Set<string>();
   private readonly detailsCache = new Map<string, { at: number; info: MirrorDeviceInfo }>();
+  private readonly snapshotListeners = new Set<(readyDeviceIds: ReadonlySet<string>) => void>();
 
   constructor(socketClient?: AdbSocketClient) {
     this.socketClient = socketClient ?? new AdbSocketClient();
+  }
+
+  public onDeviceSnapshot(cb: (readyDeviceIds: ReadonlySet<string>) => void): () => void {
+    this.snapshotListeners.add(cb);
+    return () => this.snapshotListeners.delete(cb);
+  }
+
+  private notifyDeviceSnapshot(readyDeviceIds: ReadonlySet<string>): void {
+    for (const cb of this.snapshotListeners) {
+      try {
+        cb(readyDeviceIds);
+      } catch {
+        /* ignore */
+      }
+    }
   }
 
   public markMirroringState(deviceId: string, isMirroring: boolean): void {
@@ -125,7 +143,12 @@ export class AdbMirrorAdapter {
 
   public async listDevices(): Promise<readonly MirrorDeviceInfo[]> {
     const snap = await DeviceManager.getSnapshot();
-    if (!snap.tools.available) return [];
+    if (!snap.tools.available) {
+      this.notifyDeviceSnapshot(new Set());
+      return [];
+    }
+    const readyIds = new Set(snap.devices.filter(d => d.state === 'device').map(d => d.serial));
+    this.notifyDeviceSnapshot(readyIds);
     await this.ensureServerRunning().catch(() => undefined);
     return await Promise.all(
       snap.devices.map(async d => {
@@ -247,6 +270,12 @@ export class AdbMirrorAdapter {
   public async runShell(deviceId: string, command: string): Promise<string> {
     await this.requireReadyDevice(deviceId);
     return await this.socketClient.execText(deviceId, command);
+  }
+
+  public async getInputMethodState(deviceId: string): Promise<InputMethodState> {
+    await this.ensureServerRunning();
+    const out = await this.socketClient.execText(deviceId, 'dumpsys input_method').catch(() => '');
+    return parseInputMethodState(out);
   }
 
   public async openUrl(deviceId: string, url: string): Promise<void> {

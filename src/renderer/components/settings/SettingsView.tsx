@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Bot, FolderOpen, Monitor, Moon, Plug, RefreshCw, Sun, Trash2, CircleCheck } from 'lucide-react';
+import { Bot, FolderOpen, Monitor, Moon, Plug, Plus, RefreshCw, Sun, Trash2, CircleCheck } from 'lucide-react';
 import { useProjectHub } from '../../context/ProjectHubContext';
 import { Button, IconButton, Kbd, Segmented, Switch } from '../ui';
 import { folderName } from '../../lib/format';
 import { useStartup } from '../../store/startup';
-import { setConnectModalOpen, updateMcpConfig, useMcpState } from '../../store/mcp';
+import { setConnectModalOpen, updateMcpConfig, updateMcpPolicySettings, useMcpState } from '../../store/mcp';
+import type { McpToolAllowRule } from '../../../shared/types';
 
 const SHORTCUTS: Array<[string, string]> = [
   ['Ctrl K', 'Search projects and actions'],
@@ -23,6 +24,8 @@ export const SettingsView: React.FC = () => {
   const [depth, setDepth] = useState(settings?.maxScanDepth ?? 4);
   const [mcpPort, setMcpPort] = useState(String(settings?.mcpPort ?? 3848));
   const [mcpToken, setMcpToken] = useState(settings?.mcpBearerToken ?? '');
+  const [ruleTool, setRuleTool] = useState('manage_app:launch');
+  const [rulePackage, setRulePackage] = useState('');
   const [savedFlash, setSavedFlash] = useState(false);
 
   useEffect(() => {
@@ -260,6 +263,110 @@ export const SettingsView: React.FC = () => {
                   Open AI Agents View
                 </Button>
               </div>
+            </div>
+          </div>
+
+          <div className="form-row">
+            <div>
+              <div className="form-row__label">Always allow read-only tools</div>
+              <div className="form-row__desc">
+                Read-only inspection tools (<code>list_*</code>, <code>get_*</code>, <code>webview_query</code>, <code>webview_ancestors</code>,{' '}
+                <code>webview_matched_styles</code>, <code>webview_focus_state</code>, <code>webview_screenshot</code>, <code>webview_console</code>,{' '}
+                <code>webview_network</code>) never prompt for approval.
+              </div>
+            </div>
+            <div style={{ paddingTop: 4 }}>
+              <Switch
+                checked={settings.mcpAlwaysAllowReadOnly !== false}
+                onChange={v => {
+                  void updateMcpPolicySettings({ alwaysAllowReadOnly: v });
+                  flashSaved();
+                }}
+                label={settings.mcpAlwaysAllowReadOnly !== false ? 'On' : 'Off'}
+              />
+            </div>
+          </div>
+
+          <div className="form-row">
+            <div>
+              <div className="form-row__label">Tool allow list</div>
+              <div className="form-row__desc">
+                Skip approval prompts for specific tools or apps (for example <code>manage_app:launch</code> / <code>manage_app:force_stop</code> for{' '}
+                <code>com.example.app</code>, or <code>webview_eval</code>).
+              </div>
+            </div>
+            <div className="col" style={{ gap: 8 }}>
+              <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                <select className="select" style={{ minWidth: 190 }} value={ruleTool} onChange={e => setRuleTool(e.target.value)}>
+                  <option value="manage_app:launch">manage_app:launch</option>
+                  <option value="manage_app:force_stop">manage_app:force_stop</option>
+                  <option value="manage_app:clear_data">manage_app:clear_data</option>
+                  <option value="manage_app:install_apk">manage_app:install_apk</option>
+                  <option value="webview_eval">webview_eval</option>
+                  <option value="webview_navigate">webview_navigate</option>
+                  <option value="tap">tap</option>
+                  <option value="swipe">swipe</option>
+                  <option value="type_text">type_text</option>
+                  <option value="open_url">open_url</option>
+                  <option value="*">* (all mutating tools)</option>
+                </select>
+                <input
+                  className="input input--mono grow"
+                  style={{ minWidth: 180 }}
+                  value={rulePackage}
+                  onChange={e => setRulePackage(e.target.value)}
+                  placeholder="Package (optional, e.g. com.example.app)"
+                />
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon={<Plus size={13} />}
+                  onClick={() => {
+                    const [tool, action] = ruleTool.split(':');
+                    const pkg = rulePackage.trim();
+                    const newRule: McpToolAllowRule = {
+                      tool: tool || '*',
+                      ...(action ? { action } : {}),
+                      ...(pkg ? { packageName: pkg } : {})
+                    };
+                    const current = settings.mcpAllowRules ?? [];
+                    void updateMcpPolicySettings({ allowRules: [...current, newRule] }).then(() => {
+                      setRulePackage('');
+                      flashSaved();
+                    });
+                  }}
+                >
+                  Add rule
+                </Button>
+              </div>
+              {(settings.mcpAllowRules ?? []).length > 0 && (
+                <div className="col" style={{ gap: 6 }}>
+                  {(settings.mcpAllowRules ?? []).map((rule, idx) => {
+                    const label = `${rule.tool}${rule.action ? `:${rule.action}` : ''}`;
+                    return (
+                      <div key={`${label}-${rule.packageName || '*'}-${rule.projectId || ''}-${idx}`} className="row" style={{ gap: 8 }}>
+                        <code className="mono" style={{ fontSize: 'var(--text-xs)' }}>
+                          {label}
+                        </code>
+                        <span className="subtle" style={{ fontSize: 'var(--text-xs)' }}>
+                          {rule.packageName ? `for ${rule.packageName}` : rule.projectId ? `project ${rule.projectId}` : 'for any app'}
+                        </span>
+                        <span className="spacer" />
+                        <IconButton
+                          label="Remove allow rule"
+                          size="xs"
+                          onClick={() => {
+                            const next = (settings.mcpAllowRules ?? []).filter((_, i) => i !== idx);
+                            void updateMcpPolicySettings({ allowRules: next }).then(flashSaved);
+                          }}
+                        >
+                          <Trash2 size={12} />
+                        </IconButton>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
         </div>

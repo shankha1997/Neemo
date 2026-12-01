@@ -159,7 +159,7 @@ export class McpProtocolHandler {
                 'io.modelcontextprotocol/serverInfo': this.serverInfo
               },
               instructions:
-                'Neemo embedded MCP server. Use list_devices + get_screenshot / get_ui_tree / tap / swipe / scroll / type_text for Android Device Mirror, or list_projects / start_project / get_project_logs / get_network_requests / get_console_logs for local Neemo dev servers.',
+                'Neemo embedded MCP server. Use list_devices + get_screenshot / get_ui_tree / tap / swipe / scroll / type_text for Android Device Mirror, list_webviews + webview_eval / webview_query / webview_ancestors / webview_matched_styles / webview_focus_state / webview_navigate / webview_screenshot / webview_console / webview_network for Android WebViews or Neemo desktop browser tabs (via projectId), or list_projects / start_project / get_project_logs / get_network_requests / get_console_logs for local Neemo dev servers.',
               ttlMs: 300_000,
               cacheScope: 'private'
             }
@@ -189,7 +189,7 @@ export class McpProtocolHandler {
               },
               serverInfo: this.serverInfo,
               instructions:
-                'Neemo MCP server ready. Controls Neemo projects, network/console capture, and mirrored Android devices (physical display remains ON).'
+                'Neemo MCP server ready. Controls Neemo projects, network/console capture, Android WebView + desktop browser CDP inspection, and mirrored Android devices (physical display remains ON).'
             }
           },
           protocolVersion: negotiated,

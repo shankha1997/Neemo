@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { CircleCheck, CircleX, LoaderCircle, RotateCw, Save } from 'lucide-react';
 import { ProjectMetadata, ProjectOverrideConfig } from '../../../shared/types';
 import { useProjectHub } from '../../context/ProjectHubContext';
-import { Button } from '../ui';
+import { Button, Switch } from '../ui';
 import { isLive } from '../projects/projectActions';
 import { isMobileProject } from '../../../shared/mobile';
 
@@ -34,6 +34,9 @@ interface FormState {
   script: string;
   command: string;
   deviceCommand: string;
+  androidPackage: string;
+  mcpAllowedTools: string;
+  mcpAllowSensitiveData: boolean;
   env: string;
 }
 
@@ -45,6 +48,9 @@ function initialForm(p: ProjectMetadata): FormState {
     script: p.defaultScript || '',
     command: p.customCommand || '',
     deviceCommand: p.deviceRunCommand || '',
+    androidPackage: p.androidPackage || '',
+    mcpAllowedTools: (p.mcpAllowedTools || []).join(', '),
+    mcpAllowSensitiveData: Boolean(p.mcpAllowSensitiveData),
     env: envToText(p.env)
   };
 }
@@ -64,7 +70,18 @@ export const ProjectSettingsTab = React.memo(function ProjectSettingsTab({ proje
     }
     setSaved(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project.customDisplayName, project.preferredPort, project.fallbackPorts, project.defaultScript, project.customCommand, project.deviceRunCommand, project.env]);
+  }, [
+    project.customDisplayName,
+    project.preferredPort,
+    project.fallbackPorts,
+    project.defaultScript,
+    project.customCommand,
+    project.deviceRunCommand,
+    project.androidPackage,
+    project.mcpAllowedTools,
+    project.mcpAllowSensitiveData,
+    project.env
+  ]);
 
   const set = (k: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
     setForm(f => ({ ...f, [k]: e.target.value }));
@@ -99,6 +116,10 @@ export const ProjectSettingsTab = React.memo(function ProjectSettingsTab({ proje
   const save = async () => {
     if (invalid) return;
     setSaving(true);
+    const allowedToolTokens = form.mcpAllowedTools
+      .split(/[,\s]+/)
+      .map(s => s.trim())
+      .filter(Boolean);
     const config: ProjectOverrideConfig = {
       // Empty strings clear an override.
       customDisplayName: form.displayName.trim(),
@@ -107,6 +128,9 @@ export const ProjectSettingsTab = React.memo(function ProjectSettingsTab({ proje
       defaultScript: form.script || project.defaultScript,
       customCommand: form.command.trim(),
       ...(isMobileProject(project) ? { deviceRunCommand: form.deviceCommand.trim() } : {}),
+      androidPackage: form.androidPackage.trim(),
+      mcpAllowedTools: allowedToolTokens,
+      mcpAllowSensitiveData: form.mcpAllowSensitiveData,
       env: envParsed.env
     };
     const ok = await updateProjectConfig(project.id, config);
@@ -242,6 +266,76 @@ export const ProjectSettingsTab = React.memo(function ProjectSettingsTab({ proje
                   spellCheck={false}
                 />
                 {envParsed.error && <span className="field__error">{envParsed.error}</span>}
+              </div>
+            </div>
+
+            <div className="form-row">
+              <div>
+                <div className="form-row__label">Android package ID (MCP &amp; WebView)</div>
+                <div className="form-row__desc">
+                  Links this project to its Android app package (e.g. <code>com.example.app</code>) for WebView inspection and MCP allow rules.
+                </div>
+              </div>
+              <input
+                className="input input--mono"
+                value={form.androidPackage}
+                placeholder="e.g. com.example.app"
+                onChange={set('androidPackage')}
+              />
+            </div>
+
+            <div className="form-row">
+              <div>
+                <div className="form-row__label">MCP tool permissions</div>
+                <div className="form-row__desc">
+                  Comma-separated MCP tools always allowed without approval for this project (e.g.{' '}
+                  <code>manage_app:launch, manage_app:force_stop, webview_eval</code>).
+                </div>
+              </div>
+              <div className="col" style={{ gap: 8 }}>
+                <input
+                  className="input input--mono"
+                  value={form.mcpAllowedTools}
+                  placeholder="e.g. manage_app:launch, manage_app:force_stop, webview_eval"
+                  onChange={set('mcpAllowedTools')}
+                />
+                <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                  {['manage_app:launch', 'manage_app:force_stop', 'webview_eval', 'webview_navigate'].map(tok => (
+                    <Button
+                      key={tok}
+                      size="xs"
+                      variant="ghost"
+                      onClick={() => {
+                        const existing = form.mcpAllowedTools
+                          .split(/[,\s]+/)
+                          .map(s => s.trim())
+                          .filter(Boolean);
+                        if (!existing.includes(tok)) {
+                          setForm(f => ({ ...f, mcpAllowedTools: [...existing, tok].join(', ') }));
+                        }
+                      }}
+                    >
+                      + {tok}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="form-row">
+              <div>
+                <div className="form-row__label">Allow sensitive browser data in MCP</div>
+                <div className="form-row__desc">
+                  Off by default. When enabled, MCP tools may return <code>document.cookie</code>, <code>localStorage</code>, and{' '}
+                  <code>Authorization</code> / <code>Cookie</code> / <code>Set-Cookie</code> headers for this project.
+                </div>
+              </div>
+              <div style={{ paddingTop: 4 }}>
+                <Switch
+                  checked={form.mcpAllowSensitiveData}
+                  onChange={v => setForm(f => ({ ...f, mcpAllowSensitiveData: v }))}
+                  label={form.mcpAllowSensitiveData ? 'Allowed' : 'Redacted'}
+                />
               </div>
             </div>
           </div>

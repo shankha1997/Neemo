@@ -23,7 +23,8 @@ import {
   QrPairingSession,
   QrPairingStatus,
   DeviceRunState,
-  MobileDevAction
+  MobileDevAction,
+  McpToolAllowRule
 } from '../shared/types';
 import type {
   AgentApprovalRequest,
@@ -228,8 +229,16 @@ export const projectHubAPI = {
     ipcRenderer.invoke(IPC_CHANNELS.MCP_CLEAR_RECORDS),
   mcpGetRecords: (): Promise<readonly McpToolInvocationRecord[]> =>
     ipcRenderer.invoke(IPC_CHANNELS.MCP_GET_RECORDS),
-  mcpResolveApproval: (approvalId: string, approved: boolean): Promise<boolean> =>
-    ipcRenderer.invoke(IPC_CHANNELS.MCP_RESOLVE_APPROVAL, approvalId, approved),
+  mcpResolveApproval: (
+    approvalId: string,
+    approved: boolean,
+    alwaysAllowScope?: 'tool' | 'tool_package' | 'tool_project'
+  ): Promise<boolean> => ipcRenderer.invoke(IPC_CHANNELS.MCP_RESOLVE_APPROVAL, approvalId, approved, alwaysAllowScope),
+  mcpUpdatePolicySettings: (patch: {
+    alwaysAllowReadOnly?: boolean;
+    allowedTools?: string[];
+    allowRules?: McpToolAllowRule[];
+  }): Promise<AgentPolicyState> => ipcRenderer.invoke(IPC_CHANNELS.MCP_UPDATE_POLICY_SETTINGS, patch),
   mcpListTools: (): Promise<ReadonlyArray<{ name: string; description: string; inputSchema: unknown }>> =>
     ipcRenderer.invoke(IPC_CHANNELS.MCP_LIST_TOOLS),
 

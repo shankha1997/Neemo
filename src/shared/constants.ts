@@ -13,6 +13,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   mcpEnabled: true,
   mcpPort: 3848,
   mcpBearerToken: '',
+  mcpAlwaysAllowReadOnly: true,
+  mcpAllowedTools: [],
+  mcpAllowRules: [],
   projectOverrides: {},
   windowBounds: {
     width: 1360,

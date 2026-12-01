@@ -22,6 +22,9 @@ const DEFAULT_SETTINGS: AppSettings = {
   mcpEnabled: true,
   mcpPort: 3848,
   mcpBearerToken: '',
+  mcpAlwaysAllowReadOnly: true,
+  mcpAllowedTools: [],
+  mcpAllowRules: [],
   projectOverrides: {},
   windowBounds: {
     width: 1360,
@@ -214,6 +217,9 @@ export class StorageService {
       if (override.env !== undefined) proj.env = override.env;
       if (override.defaultScript !== undefined) proj.defaultScript = override.defaultScript;
       if (override.deviceRunCommand !== undefined) proj.deviceRunCommand = override.deviceRunCommand;
+      if (override.androidPackage !== undefined) proj.androidPackage = override.androidPackage || undefined;
+      if (override.mcpAllowedTools !== undefined) proj.mcpAllowedTools = override.mcpAllowedTools;
+      if (override.mcpAllowSensitiveData !== undefined) proj.mcpAllowSensitiveData = override.mcpAllowSensitiveData;
     }
 
     this.saveState();

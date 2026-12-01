@@ -22,6 +22,10 @@ export class ConfigManager {
         customCommand: override.customCommand !== undefined ? override.customCommand : proj.customCommand,
         defaultScript: override.defaultScript !== undefined ? override.defaultScript : proj.defaultScript,
         deviceRunCommand: override.deviceRunCommand !== undefined ? override.deviceRunCommand : proj.deviceRunCommand,
+        androidPackage: override.androidPackage !== undefined ? (override.androidPackage || undefined) : proj.androidPackage,
+        mcpAllowedTools: override.mcpAllowedTools !== undefined ? override.mcpAllowedTools : proj.mcpAllowedTools,
+        mcpAllowSensitiveData:
+          override.mcpAllowSensitiveData !== undefined ? override.mcpAllowSensitiveData : proj.mcpAllowSensitiveData,
         env: override.env ? { ...(proj.env || {}), ...override.env } : proj.env
       };
     });

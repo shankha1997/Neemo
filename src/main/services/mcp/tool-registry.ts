@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import {
+  ProtocolError,
   UiElementNotFoundError,
   ValidationError,
   type AgentVisualEffect,
@@ -19,10 +20,12 @@ import {
   type UiSelector,
   type UiTreeSnapshot
 } from '../../../shared/mirror-types';
-import type { MobileDevAction, StartProjectResult } from '../../../shared/types';
+import type { ConsoleLevel, MobileDevAction, NetworkEntryDetails, NetworkRequestEntry, StartProjectResult } from '../../../shared/types';
 import { AgentSafetyPolicyEngine } from '../mirror/agent-safety-policy';
 import type { McpInvocationContext } from './mcp-protocol-handler';
-import { validateAgainstSchema, type JsonObjectSchema } from './schema-validator';
+import { capObjectResponse, redactNetworkDetails, redactNetworkEntry } from './output-limiter';
+import { validateAgainstSchema, type JsonObjectSchema, type JsonSchemaProperty } from './schema-validator';
+import type { ListWebViewsResult, TargetSelectorInput } from './webview-inspector';
 
 export type McpContentItem =
   | { readonly type: 'text'; readonly text: string }
@@ -78,12 +81,51 @@ export interface McpToolHost {
     readonly getNetworkRequests: (projectId: string, limit?: number) => Promise<readonly unknown[]>;
     readonly getNetworkDetails: (projectId: string, requestId: string) => Promise<unknown>;
     readonly getConsoleLogs: (projectId: string, limit?: number) => Promise<readonly unknown[]>;
+    readonly isSensitiveDataAllowed?: (projectId: string) => boolean;
     readonly openBrowser: (projectId: string, url?: string) => Promise<Record<string, unknown>>;
     readonly listPortForwards: () => Promise<readonly unknown[]>;
     readonly startPortForward: (projectId: string, mode: 'localhost' | 'lan' | 'public') => Promise<unknown>;
     readonly stopPortForward: (projectId: string) => Promise<boolean>;
     readonly runOnDevice: (projectId: string, serial: string) => Promise<unknown>;
     readonly devAction: (projectId: string, action: MobileDevAction) => Promise<unknown>;
+  };
+  readonly webview?: {
+    readonly listWebViews: (deviceId: string) => Promise<ListWebViewsResult>;
+    readonly eval: (
+      args: TargetSelectorInput & { readonly expression: string; readonly awaitPromise?: boolean; readonly timeoutMs?: number }
+    ) => Promise<Record<string, unknown>>;
+    readonly query: (
+      args: TargetSelectorInput & { readonly selector: string; readonly properties?: readonly string[]; readonly limit?: number }
+    ) => Promise<Record<string, unknown>>;
+    readonly ancestors: (
+      args: TargetSelectorInput & { readonly selector: string; readonly properties?: readonly string[] }
+    ) => Promise<Record<string, unknown>>;
+    readonly matchedStyles: (
+      args: TargetSelectorInput & { readonly selector: string; readonly property?: string }
+    ) => Promise<Record<string, unknown>>;
+    readonly focusState: (args: TargetSelectorInput) => Promise<Record<string, unknown>>;
+    readonly navigate: (args: TargetSelectorInput & { readonly url?: string; readonly path?: string }) => Promise<Record<string, unknown>>;
+    readonly screenshot: (
+      args: TargetSelectorInput & {
+        readonly selector?: string;
+        readonly fullPage?: boolean;
+        readonly format?: 'png' | 'jpeg' | 'webp';
+        readonly quality?: number;
+      }
+    ) => Promise<{
+      readonly dataBase64: string;
+      readonly mimeType: 'image/png' | 'image/jpeg' | 'image/webp';
+      readonly metadata: Record<string, unknown>;
+    }>;
+    readonly getConsole: (
+      args: TargetSelectorInput & { readonly limit?: number; readonly level?: ConsoleLevel }
+    ) => Promise<Record<string, unknown>>;
+    readonly getNetwork: (
+      args: TargetSelectorInput & { readonly limit?: number; readonly requestId?: string }
+    ) => Promise<Record<string, unknown>>;
+    readonly peekTargetPolicyContext?: (
+      args: TargetSelectorInput
+    ) => Promise<{ readonly packageName?: string; readonly projectId?: string; readonly foregroundPackage: string }>;
   };
 }
 
@@ -999,7 +1041,8 @@ export class McpToolRegistry {
 
       this.register({
         name: 'get_network_requests',
-        description: 'Read captured HTTP/XHR/fetch/WebSocket requests from the project Neemo Browser.',
+        description:
+          'Read captured HTTP/XHR/fetch/WebSocket requests from the project Neemo Browser (Authorization/Cookie/Set-Cookie headers are redacted unless enabled per project).',
         inputSchema: {
           type: 'object',
           required: ['projectId'],
@@ -1012,10 +1055,13 @@ export class McpToolRegistry {
         execute: async (args, ctx) => {
           const projectId = String(args['projectId']);
           const limit = typeof args['limit'] === 'number' ? args['limit'] : 100;
-          const requests = await this.runTracked(ctx, 'get_network_requests', undefined, { projectId, limit }, () =>
-            ws.getNetworkRequests(projectId, limit)
-          );
-          return jsonTextResult({ count: requests.length, requests }, { count: requests.length, requests });
+          const payload = await this.runTracked(ctx, 'get_network_requests', undefined, { projectId, limit }, async () => {
+            const raw = (await ws.getNetworkRequests(projectId, limit)) as NetworkRequestEntry[];
+            const allowSensitive = ws.isSensitiveDataAllowed?.(projectId) ?? false;
+            const requests = raw.map(r => redactNetworkEntry(r, allowSensitive));
+            return capObjectResponse({ count: requests.length, requests });
+          });
+          return jsonTextResult(payload, payload);
         }
       });
 
@@ -1034,10 +1080,13 @@ export class McpToolRegistry {
         execute: async (args, ctx) => {
           const projectId = String(args['projectId']);
           const requestId = String(args['requestId']);
-          const details = await this.runTracked(ctx, 'get_network_request_details', undefined, { projectId, requestId }, () =>
-            ws.getNetworkDetails(projectId, requestId)
-          );
-          return jsonTextResult(details, (details && typeof details === 'object' ? details : { details }) as Record<string, unknown>);
+          const details = await this.runTracked(ctx, 'get_network_request_details', undefined, { projectId, requestId }, async () => {
+            const raw = await ws.getNetworkDetails(projectId, requestId);
+            const allowSensitive = ws.isSensitiveDataAllowed?.(projectId) ?? false;
+            const obj = raw && typeof raw === 'object' ? redactNetworkDetails(raw as NetworkEntryDetails, allowSensitive) : { details: raw };
+            return capObjectResponse(obj as unknown as Record<string, unknown>);
+          });
+          return jsonTextResult(details, details);
         }
       });
 
@@ -1056,10 +1105,11 @@ export class McpToolRegistry {
         execute: async (args, ctx) => {
           const projectId = String(args['projectId']);
           const limit = typeof args['limit'] === 'number' ? args['limit'] : 100;
-          const entries = await this.runTracked(ctx, 'get_console_logs', undefined, { projectId, limit }, () =>
-            ws.getConsoleLogs(projectId, limit)
-          );
-          return jsonTextResult({ count: entries.length, entries }, { count: entries.length, entries });
+          const payload = await this.runTracked(ctx, 'get_console_logs', undefined, { projectId, limit }, async () => {
+            const entries = await ws.getConsoleLogs(projectId, limit);
+            return capObjectResponse({ count: entries.length, entries });
+          });
+          return jsonTextResult(payload, payload);
         }
       });
 
@@ -1185,6 +1235,346 @@ export class McpToolRegistry {
         }
       });
     }
+
+    this.registerWebViewTools();
+  }
+
+  private requireWebViewHost() {
+    if (!this.host.webview) {
+      throw new ProtocolError('WebView inspection service is not configured on this Neemo MCP host.');
+    }
+    return this.host.webview;
+  }
+
+  private extractTargetSelector(args: Record<string, unknown>): TargetSelectorInput {
+    const deviceId = typeof args['deviceId'] === 'string' && args['deviceId'].trim() ? args['deviceId'].trim() : undefined;
+    const targetId = typeof args['targetId'] === 'string' && args['targetId'].trim() ? args['targetId'].trim() : undefined;
+    const projectId = typeof args['projectId'] === 'string' && args['projectId'].trim() ? args['projectId'].trim() : undefined;
+    if (Boolean(deviceId) === Boolean(projectId)) {
+      throw new ValidationError('Provide either deviceId (Android WebView) or projectId (Neemo desktop browser), and not both.');
+    }
+    if (projectId && targetId) {
+      throw new ValidationError('targetId cannot be used together with projectId.');
+    }
+    return {
+      ...(deviceId ? { deviceId } : {}),
+      ...(targetId ? { targetId } : {}),
+      ...(projectId ? { projectId } : {})
+    };
+  }
+
+  private async enforceWebViewMutationPolicy(
+    callId: string,
+    ctx: McpInvocationContext,
+    toolName: string,
+    selector: TargetSelectorInput,
+    argumentsJson: Record<string, unknown>
+  ): Promise<void> {
+    this.host.safetyPolicy.assertNotPaused(toolName);
+    const wv = this.requireWebViewHost();
+    const peek = (await wv.peekTargetPolicyContext?.(selector).catch(() => null)) ?? {
+      ...(selector.projectId ? { projectId: selector.projectId } : {}),
+      foregroundPackage: ''
+    };
+    await this.host.safetyPolicy.enforceMutationAllowed({
+      toolName,
+      callId,
+      deviceId: selector.deviceId ?? `desktop-browser:${selector.projectId ?? 'unknown'}`,
+      clientName: ctx.clientName,
+      foregroundPackage: peek.foregroundPackage,
+      ...(peek.packageName ? { packageName: peek.packageName } : {}),
+      ...(peek.projectId ? { projectId: peek.projectId } : {}),
+      argumentsJson
+    });
+  }
+
+  private registerWebViewTools(): void {
+    const targetProps: Record<string, JsonSchemaProperty> = {
+      deviceId: { type: 'string', minLength: 1, description: 'Android device serial (for inspecting an Android WebView)' },
+      targetId: { type: 'string', minLength: 1, description: 'Optional WebView targetId from list_webviews; defaults to visible page of foreground app' },
+      projectId: { type: 'string', minLength: 1, description: 'Neemo project ID (to inspect Neemo desktop browser instead of a phone)' }
+    };
+
+    this.register({
+      name: 'list_webviews',
+      description:
+        'Discover debuggable Android WebView sockets on a device, map each to its package and PID, forward to a local port (reused across calls), and list pages from /json (targetId, url, title, attached, visible). Only attaches to Neemo-registered apps or debug builds.',
+      inputSchema: {
+        type: 'object',
+        required: ['deviceId'],
+        additionalProperties: false,
+        properties: {
+          deviceId: { type: 'string', minLength: 1, description: 'Target Android device serial or host:port ID' }
+        }
+      },
+      execute: async (args, ctx) => {
+        const deviceId = String(args['deviceId']);
+        const res = await this.runTracked(ctx, 'list_webviews', deviceId, { deviceId }, () =>
+          this.requireWebViewHost().listWebViews(deviceId)
+        );
+        return jsonTextResult(res, res as unknown as Record<string, unknown>);
+      }
+    });
+
+    this.register({
+      name: 'webview_eval',
+      description:
+        'Evaluate JavaScript inside an Android WebView or Neemo desktop browser tab via CDP Runtime.evaluate (returnByValue) with timeout + Runtime.terminateExecution guard.',
+      inputSchema: {
+        type: 'object',
+        required: ['expression'],
+        additionalProperties: false,
+        properties: {
+          ...targetProps,
+          expression: { type: 'string', minLength: 1, description: 'JavaScript expression or IIFE to evaluate in the page' },
+          awaitPromise: { type: 'boolean', default: false, description: 'Await if the expression returns a Promise' },
+          timeoutMs: { type: 'integer', minimum: 100, maximum: 30000, default: 10000, description: 'Execution timeout in ms (max 30000)' }
+        }
+      },
+      execute: async (args, ctx) => {
+        const selector = this.extractTargetSelector(args);
+        const expression = String(args['expression']);
+        const awaitPromise = typeof args['awaitPromise'] === 'boolean' ? args['awaitPromise'] : false;
+        const timeoutMs = typeof args['timeoutMs'] === 'number' ? args['timeoutMs'] : 10000;
+        const trackedArgs = { ...selector, expression, awaitPromise, timeoutMs };
+        const res = await this.runTracked(ctx, 'webview_eval', selector.deviceId, trackedArgs, async callId => {
+          await this.enforceWebViewMutationPolicy(callId, ctx, 'webview_eval', selector, trackedArgs);
+          return await this.requireWebViewHost().eval({ ...selector, expression, awaitPromise, timeoutMs });
+        });
+        return jsonTextResult(res, res);
+      }
+    });
+
+    this.register({
+      name: 'webview_query',
+      description:
+        'Query DOM elements by CSS selector and return tag, id, classes, bounding rect, scrollTop/scrollHeight/clientHeight, and computed CSS properties.',
+      inputSchema: {
+        type: 'object',
+        required: ['selector'],
+        additionalProperties: false,
+        properties: {
+          ...targetProps,
+          selector: { type: 'string', minLength: 1, description: 'CSS selector to match elements' },
+          properties: {
+            type: 'array',
+            items: { type: 'string', minLength: 1 },
+            description: 'Computed CSS property names (defaults to display, position, overflow-x/y, height, min/max-height, flex, background-color)'
+          },
+          limit: { type: 'integer', minimum: 1, maximum: 100, default: 20 }
+        }
+      },
+      execute: async (args, ctx) => {
+        const target = this.extractTargetSelector(args);
+        const selector = String(args['selector']);
+        const properties = Array.isArray(args['properties']) ? args['properties'].map(String) : undefined;
+        const limit = typeof args['limit'] === 'number' ? args['limit'] : 20;
+        const trackedArgs = { ...target, selector, ...(properties ? { properties } : {}), limit };
+        const res = await this.runTracked(ctx, 'webview_query', target.deviceId, trackedArgs, () =>
+          this.requireWebViewHost().query({ ...target, selector, ...(properties ? { properties } : {}), limit })
+        );
+        return jsonTextResult(res, res);
+      }
+    });
+
+    this.register({
+      name: 'webview_ancestors',
+      description:
+        'Inspect the first element matching a CSS selector and every ancestor up to <html> (including scroll metrics and computed layout/overflow styles) to diagnose clipping and scroll containers.',
+      inputSchema: {
+        type: 'object',
+        required: ['selector'],
+        additionalProperties: false,
+        properties: {
+          ...targetProps,
+          selector: { type: 'string', minLength: 1, description: 'CSS selector for the target element' },
+          properties: {
+            type: 'array',
+            items: { type: 'string', minLength: 1 },
+            description: 'Computed CSS property names to inspect at each ancestor'
+          }
+        }
+      },
+      execute: async (args, ctx) => {
+        const target = this.extractTargetSelector(args);
+        const selector = String(args['selector']);
+        const properties = Array.isArray(args['properties']) ? args['properties'].map(String) : undefined;
+        const trackedArgs = { ...target, selector, ...(properties ? { properties } : {}) };
+        const res = await this.runTracked(ctx, 'webview_ancestors', target.deviceId, trackedArgs, () =>
+          this.requireWebViewHost().ancestors({ ...target, selector, ...(properties ? { properties } : {}) })
+        );
+        return jsonTextResult(res, res);
+      }
+    });
+
+    this.register({
+      name: 'webview_matched_styles',
+      description:
+        'Return CSS.getMatchedStylesForNode in cascade order: origin, stylesheet URL, @media/@layer, matching selector + specificity, declarations (with !important flags), and winning declaration.',
+      inputSchema: {
+        type: 'object',
+        required: ['selector'],
+        additionalProperties: false,
+        properties: {
+          ...targetProps,
+          selector: { type: 'string', minLength: 1, description: 'CSS selector for the target element' },
+          property: { type: 'string', minLength: 1, description: 'Optional CSS property name to filter declarations and identify the winner' }
+        }
+      },
+      execute: async (args, ctx) => {
+        const target = this.extractTargetSelector(args);
+        const selector = String(args['selector']);
+        const property = typeof args['property'] === 'string' && args['property'].trim() ? args['property'].trim() : undefined;
+        const trackedArgs = { ...target, selector, ...(property ? { property } : {}) };
+        const res = await this.runTracked(ctx, 'webview_matched_styles', target.deviceId, trackedArgs, () =>
+          this.requireWebViewHost().matchedStyles({ ...target, selector, ...(property ? { property } : {}) })
+        );
+        return jsonTextResult(res, res);
+      }
+    });
+
+    this.register({
+      name: 'webview_focus_state',
+      description:
+        'Return document.activeElement (tag, classes, rect), visualViewport height vs window.innerHeight, and Android soft-keyboard state (dumpsys input_method mInputShown).',
+      inputSchema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          ...targetProps
+        }
+      },
+      execute: async (args, ctx) => {
+        const target = this.extractTargetSelector(args);
+        const res = await this.runTracked(ctx, 'webview_focus_state', target.deviceId, { ...target }, () =>
+          this.requireWebViewHost().focusState(target)
+        );
+        return jsonTextResult(res, res);
+      }
+    });
+
+    this.register({
+      name: 'webview_navigate',
+      description:
+        'Navigate the WebView or desktop browser: pass `path` for SPA in-app navigation (history.pushState + popstate / optional __NEEMO_NAVIGATE__ hook) without a full reload, or `url` for a full page load.',
+      inputSchema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          ...targetProps,
+          url: { type: 'string', minLength: 1, description: 'Full URL for a full page load via Page.navigate' },
+          path: { type: 'string', minLength: 1, description: 'In-app route path (e.g. "/orders/123") for SPA navigation without full reload' }
+        }
+      },
+      execute: async (args, ctx) => {
+        const target = this.extractTargetSelector(args);
+        const url = typeof args['url'] === 'string' ? args['url'] : undefined;
+        const routePath = typeof args['path'] === 'string' ? args['path'] : undefined;
+        const trackedArgs = { ...target, ...(url !== undefined ? { url } : {}), ...(routePath !== undefined ? { path: routePath } : {}) };
+        const res = await this.runTracked(ctx, 'webview_navigate', target.deviceId, trackedArgs, async callId => {
+          await this.enforceWebViewMutationPolicy(callId, ctx, 'webview_navigate', target, trackedArgs);
+          return await this.requireWebViewHost().navigate({ ...target, ...(url !== undefined ? { url } : {}), ...(routePath !== undefined ? { path: routePath } : {}) });
+        });
+        return jsonTextResult(res, res);
+      }
+    });
+
+    this.register({
+      name: 'webview_screenshot',
+      description:
+        'Capture a screenshot of an Android WebView or Neemo desktop browser tab via CDP Page.captureScreenshot, optionally clipped to a CSS selector or full scrollable page.',
+      inputSchema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          ...targetProps,
+          selector: { type: 'string', minLength: 1, description: 'Optional CSS selector to clip screenshot to an element' },
+          fullPage: { type: 'boolean', default: false, description: 'Capture full scrollable content height/width when true' },
+          format: { type: 'string', enum: ['png', 'jpeg', 'webp'], default: 'png' },
+          quality: { type: 'integer', minimum: 1, maximum: 100, description: 'Compression quality (1-100) for jpeg/webp' }
+        }
+      },
+      execute: async (args, ctx) => {
+        const target = this.extractTargetSelector(args);
+        const selector = typeof args['selector'] === 'string' && args['selector'].trim() ? args['selector'].trim() : undefined;
+        const fullPage = typeof args['fullPage'] === 'boolean' ? args['fullPage'] : false;
+        const format = (args['format'] as 'png' | 'jpeg' | 'webp' | undefined) ?? 'png';
+        const quality = typeof args['quality'] === 'number' ? args['quality'] : undefined;
+        const trackedArgs = {
+          ...target,
+          ...(selector ? { selector } : {}),
+          fullPage,
+          format,
+          ...(quality !== undefined ? { quality } : {})
+        };
+        const shot = await this.runTracked(ctx, 'webview_screenshot', target.deviceId, trackedArgs, () =>
+          this.requireWebViewHost().screenshot({
+            ...target,
+            ...(selector ? { selector } : {}),
+            fullPage,
+            format,
+            ...(quality !== undefined ? { quality } : {})
+          })
+        );
+        return {
+          content: [
+            { type: 'image', data: shot.dataBase64, mimeType: shot.mimeType },
+            { type: 'text', text: JSON.stringify(shot.metadata) }
+          ],
+          structuredContent: shot.metadata
+        };
+      }
+    });
+
+    this.register({
+      name: 'webview_console',
+      description:
+        'Read console logs and exceptions (Runtime.consoleAPICalled, Log.entryAdded, Runtime.exceptionThrown) buffered since the WebView or desktop browser target was first attached.',
+      inputSchema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          ...targetProps,
+          limit: { type: 'integer', minimum: 1, maximum: 500, default: 100 },
+          level: { type: 'string', enum: ['verbose', 'info', 'warning', 'error'] }
+        }
+      },
+      execute: async (args, ctx) => {
+        const target = this.extractTargetSelector(args);
+        const limit = typeof args['limit'] === 'number' ? args['limit'] : 100;
+        const level = typeof args['level'] === 'string' ? (args['level'] as ConsoleLevel) : undefined;
+        const trackedArgs = { ...target, limit, ...(level ? { level } : {}) };
+        const res = await this.runTracked(ctx, 'webview_console', target.deviceId, trackedArgs, () =>
+          this.requireWebViewHost().getConsole({ ...target, limit, ...(level ? { level } : {}) })
+        );
+        return jsonTextResult(res, res);
+      }
+    });
+
+    this.register({
+      name: 'webview_network',
+      description:
+        'Read network requests (Network.*) buffered since the WebView or desktop browser target was first attached, with Authorization/Cookie/Set-Cookie headers redacted unless allowed per project.',
+      inputSchema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          ...targetProps,
+          limit: { type: 'integer', minimum: 1, maximum: 500, default: 100 },
+          requestId: { type: 'string', minLength: 1, description: 'Optional request ID or entry ID to inspect full request/response details' }
+        }
+      },
+      execute: async (args, ctx) => {
+        const target = this.extractTargetSelector(args);
+        const limit = typeof args['limit'] === 'number' ? args['limit'] : 100;
+        const requestId = typeof args['requestId'] === 'string' && args['requestId'].trim() ? args['requestId'].trim() : undefined;
+        const trackedArgs = { ...target, limit, ...(requestId ? { requestId } : {}) };
+        const res = await this.runTracked(ctx, 'webview_network', target.deviceId, trackedArgs, () =>
+          this.requireWebViewHost().getNetwork({ ...target, limit, ...(requestId ? { requestId } : {}) })
+        );
+        return jsonTextResult(res, res);
+      }
+    });
   }
 }
 

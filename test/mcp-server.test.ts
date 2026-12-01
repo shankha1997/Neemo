@@ -1,7 +1,11 @@
 import { EventEmitter } from 'events';
 import { PassThrough } from 'stream';
 import { describe, expect, it } from 'vitest';
-import { AgentApprovalDeniedError, AgentPausedError } from '../src/shared/mirror-types';
+import {
+  AgentApprovalDeniedError,
+  AgentApprovalTimeoutError,
+  AgentPausedError
+} from '../src/shared/mirror-types';
 import { AgentSafetyPolicyEngine } from '../src/main/services/mirror/agent-safety-policy';
 import { McpStreamableHttpServer } from '../src/main/services/mcp/http-transport';
 import { generateIdeClientConfigs } from '../src/main/services/mcp/ide-config-generator';
@@ -127,7 +131,25 @@ function createTestRegistry() {
       stopProject: async () => ({ success: true }),
       restartProject: async () => ({ success: true, port: 8081 }),
       getLogs: async () => [{ id: 1, projectId: 'proj-1', stream: 'stdout', text: 'Metro ready', timestamp: 1 }],
-      getNetworkRequests: async () => [],
+      getNetworkRequests: async () => [
+        {
+          id: 'req-1',
+          projectId: 'proj-1',
+          name: 'profile',
+          url: 'http://localhost:8081/profile',
+          method: 'GET',
+          status: 200,
+          statusText: 'OK',
+          type: 'fetch',
+          sizeBytes: 12,
+          transferredBytes: 12,
+          timeMs: 3,
+          startTimeOffsetMs: 0,
+          timestamp: 1,
+          headers: { Authorization: 'Bearer secret-jwt', Cookie: 'sid=xyz', Accept: 'application/json' },
+          responseHeaders: { 'Set-Cookie': 'sid=new; HttpOnly', 'Content-Type': 'application/json' }
+        }
+      ],
       getNetworkDetails: async (_p, id) => ({ id }),
       getConsoleLogs: async () => [],
       openBrowser: async (id, url) => ({ opened: true, projectId: id, url: url || 'http://localhost:8081' }),
@@ -136,6 +158,40 @@ function createTestRegistry() {
       stopPortForward: async () => true,
       runOnDevice: async () => ({ success: true }),
       devAction: async () => ({ success: true })
+    },
+    webview: {
+      listWebViews: async deviceId => ({
+        deviceId,
+        count: 1,
+        webviews: [
+          {
+            targetId: 'T1',
+            packageName: foregroundPackage,
+            pid: 1234,
+            socketName: 'webview_devtools_remote_1234',
+            localPort: 19001,
+            type: 'page',
+            url: 'http://localhost:8100/',
+            title: 'App',
+            attached: true,
+            visible: true,
+            cdpAttached: false
+          }
+        ]
+      }),
+      eval: async args => ({ value: args.expression, type: 'string' }),
+      query: async args => ({ selector: args.selector, totalMatches: 1, count: 1, matches: [] }),
+      ancestors: async args => ({ selector: args.selector, found: true, count: 1, elements: [] }),
+      matchedStyles: async args => ({ selector: args.selector, found: true, rules: [], winners: {} }),
+      focusState: async () => ({ hasFocus: true, activeElement: null, viewport: { innerWidth: 400, innerHeight: 800, visualViewport: null, keyboardInsetPx: 0 }, softKeyboard: { shown: false } }),
+      navigate: async args => ({ mode: args.path ? 'history_pushState' : 'full_load', url: args.url || 'http://localhost:8100' + args.path }),
+      screenshot: async () => ({ dataBase64: 'AQID', mimeType: 'image/png', metadata: { mimeType: 'image/png' } }),
+      getConsole: async () => ({ count: 0, entries: [] }),
+      getNetwork: async () => ({ count: 0, requests: [] }),
+      peekTargetPolicyContext: async args => ({
+        ...(args.projectId ? { projectId: args.projectId } : { packageName: foregroundPackage }),
+        foregroundPackage
+      })
     }
   });
 
@@ -317,6 +373,155 @@ describe('Embedded Neemo MCP server, validator, HTTP transport, safety policy & 
     });
     expect(specs.map(s => s.id)).toEqual(['antigravity', 'claude-code', 'cursor', 'vscode']);
     expect(specs[0]!.stdioConfigJson).toContain('NEEMO_MCP_TOKEN');
+  });
+
+  it('documents all 10 WebView inspection tools in tools/list and enforces read-only non-prompting, allow rules, timeout setting hints, and redaction', async () => {
+    const approvals: Array<{ approvalId: string; toolName: string; action?: string; packageName?: string }> = [];
+    const { registry, safetyPolicy, setForegroundPackage } = createTestRegistry();
+    const handler = new McpProtocolHandler(registry);
+
+    // 1. Verify all WebView tool schemas are present in tools/list
+    const listResp = await handler.handleMessage({ jsonrpc: '2.0', id: 10, method: 'tools/list' });
+    const tools = (listResp.response?.result as { tools: Array<{ name: string }> }).tools;
+    const names = tools.map(t => t.name);
+    for (const expected of [
+      'list_webviews',
+      'webview_eval',
+      'webview_query',
+      'webview_ancestors',
+      'webview_matched_styles',
+      'webview_focus_state',
+      'webview_navigate',
+      'webview_screenshot',
+      'webview_console',
+      'webview_network'
+    ]) {
+      expect(names).toContain(expected);
+    }
+
+    // 2. Read-only tools NEVER prompt even when the device is on a gated screen (e.g. com.phonepe.app)
+    setForegroundPackage('com.phonepe.app');
+    let prompted = false;
+    const policyWithPrompt = new AgentSafetyPolicyEngine(
+      {
+        onApprovalRequested: req => {
+          prompted = true;
+          approvals.push({
+            approvalId: req.approvalId,
+            toolName: req.toolName,
+            action: req.action,
+            packageName: req.packageName
+          });
+        }
+      },
+      120
+    );
+
+    // All read-only WebView and get_*/list_* tools succeed immediately without prompting
+    for (const roTool of [
+      'list_webviews',
+      'webview_query',
+      'webview_ancestors',
+      'webview_matched_styles',
+      'webview_focus_state',
+      'webview_screenshot',
+      'webview_console',
+      'webview_network',
+      'get_device_state',
+      'list_devices'
+    ]) {
+      await policyWithPrompt.enforceMutationAllowed({
+        toolName: roTool,
+        callId: `c-${roTool}`,
+        deviceId: 'PIXEL-USB-1',
+        clientName: 'Test',
+        foregroundPackage: 'com.phonepe.app',
+        argumentsJson: {}
+      });
+    }
+    expect(prompted).toBe(false);
+
+    // 3. Approval timeout returns a clear error naming the exact settings to change
+    await expect(
+      policyWithPrompt.enforceMutationAllowed({
+        toolName: 'manage_app',
+        callId: 'c-launch-timeout',
+        deviceId: 'PIXEL-USB-1',
+        clientName: 'Test',
+        foregroundPackage: 'com.android.settings',
+        argumentsJson: { deviceId: 'PIXEL-USB-1', action: 'launch', target: 'com.example.app' }
+      })
+    ).rejects.toThrow(/mcpAllowRules.*mcpAllowedTools.*sensitiveGateEnabled/);
+    expect(approvals[0]).toMatchObject({
+      toolName: 'manage_app',
+      action: 'launch',
+      packageName: 'com.example.app'
+    });
+
+    // 4. Per-app/per-tool allow rule skips approval prompts for launch/force_stop of com.example.app
+    policyWithPrompt.updatePolicySettings({
+      allowRules: [
+        { tool: 'manage_app', action: 'launch', packageName: 'com.example.app' },
+        { tool: 'manage_app', action: 'force_stop', packageName: 'com.example.app' }
+      ]
+    });
+    prompted = false;
+    await policyWithPrompt.enforceMutationAllowed({
+      toolName: 'manage_app',
+      callId: 'c-launch-allowed',
+      deviceId: 'PIXEL-USB-1',
+      clientName: 'Test',
+      foregroundPackage: 'com.android.settings',
+      argumentsJson: { deviceId: 'PIXEL-USB-1', action: 'launch', target: 'com.example.app' }
+    });
+    await policyWithPrompt.enforceMutationAllowed({
+      toolName: 'manage_app',
+      callId: 'c-stop-allowed',
+      deviceId: 'PIXEL-USB-1',
+      clientName: 'Test',
+      foregroundPackage: 'com.android.settings',
+      argumentsJson: { deviceId: 'PIXEL-USB-1', action: 'force_stop', target: 'com.example.app' }
+    });
+    expect(prompted).toBe(false);
+
+    // 5. Per-project allow list also skips prompts
+    policyWithPrompt.setProjectPolicyResolver(({ projectId }) =>
+      projectId === 'proj-1' ? { projectId: 'proj-1', allowedTools: ['webview_eval'] } : null
+    );
+    await policyWithPrompt.enforceMutationAllowed({
+      toolName: 'webview_eval',
+      callId: 'c-eval-proj',
+      deviceId: 'desktop-browser:proj-1',
+      projectId: 'proj-1',
+      clientName: 'Test',
+      foregroundPackage: '',
+      argumentsJson: { projectId: 'proj-1', expression: 'passwordInput.value' }
+    });
+    expect(prompted).toBe(false);
+
+    // 6. get_network_requests redacts Authorization / Cookie / Set-Cookie
+    const netResp = await handler.handleMessage({
+      jsonrpc: '2.0',
+      id: 11,
+      method: 'tools/call',
+      params: { name: 'get_network_requests', arguments: { projectId: 'proj-1' } }
+    });
+    const reqs = (netResp.response?.result as { structuredContent?: { requests: Array<{ headers?: Record<string, string>; responseHeaders?: Record<string, string> }> } })
+      .structuredContent?.requests;
+    expect(reqs?.[0]?.headers?.Authorization).toBe('[REDACTED]');
+    expect(reqs?.[0]?.headers?.Cookie).toBe('[REDACTED]');
+    expect(reqs?.[0]?.responseHeaders?.['Set-Cookie']).toBe('[REDACTED]');
+    expect(reqs?.[0]?.headers?.Accept).toBe('application/json');
+
+    // Also test read-only WebView calls work cleanly through MCP protocol even on sensitive screen
+    const qResp = await handler.handleMessage({
+      jsonrpc: '2.0',
+      id: 12,
+      method: 'tools/call',
+      params: { name: 'webview_query', arguments: { deviceId: 'PIXEL-USB-1', selector: 'form input' } }
+    });
+    expect((qResp.response?.result as { isError?: boolean }).isError).toBeUndefined();
+    expect(safetyPolicy.getState().alwaysAllowReadOnly).toBe(true);
   });
 });
 

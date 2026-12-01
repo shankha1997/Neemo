@@ -10,7 +10,8 @@ import {
   AppSettings,
   LogEntry,
   StartProjectResult,
-  MobileDevAction
+  MobileDevAction,
+  McpToolAllowRule
 } from '../shared/types';
 import type {
   AndroidKeyCode,
@@ -600,8 +601,26 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     McpService.clearRecords();
   });
   ipcMain.handle(IPC_CHANNELS.MCP_GET_RECORDS, async () => McpService.getRecords());
-  ipcMain.handle(IPC_CHANNELS.MCP_RESOLVE_APPROVAL, async (_event, approvalId: string, approved: boolean) =>
-    McpService.safetyPolicy.resolveApproval(str(approvalId), Boolean(approved))
+  ipcMain.handle(
+    IPC_CHANNELS.MCP_RESOLVE_APPROVAL,
+    async (_event, approvalId: string, approved: boolean, alwaysAllowScope?: 'tool' | 'tool_package' | 'tool_project') => {
+      const ok = McpService.safetyPolicy.resolveApproval(str(approvalId), Boolean(approved), alwaysAllowScope);
+      if (ok && approved && alwaysAllowScope) {
+        send(IPC_CHANNELS.EVENT_SETTINGS_CHANGED, StorageService.getSettings());
+      }
+      return ok;
+    }
+  );
+  ipcMain.handle(
+    IPC_CHANNELS.MCP_UPDATE_POLICY_SETTINGS,
+    async (
+      _event,
+      patch: { alwaysAllowReadOnly?: boolean; allowedTools?: string[]; allowRules?: McpToolAllowRule[] }
+    ) => {
+      const next = McpService.updatePolicySettings(patch || {});
+      send(IPC_CHANNELS.EVENT_SETTINGS_CHANGED, StorageService.getSettings());
+      return next;
+    }
   );
   ipcMain.handle(IPC_CHANNELS.MCP_LIST_TOOLS, async () => McpService.listTools());
 
@@ -715,6 +734,13 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
         ...(partial.mcpPort !== undefined ? { port: partial.mcpPort } : {}),
         ...(partial.mcpBearerToken !== undefined ? { bearerToken: partial.mcpBearerToken } : {})
       });
+    }
+    if (
+      partial.mcpAlwaysAllowReadOnly !== undefined ||
+      partial.mcpAllowedTools !== undefined ||
+      partial.mcpAllowRules !== undefined
+    ) {
+      McpService.syncPolicyFromSettings();
     }
     return updated;
   });

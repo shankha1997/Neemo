@@ -4,6 +4,7 @@ import {
   Circle,
   Copy,
   Download,
+  Globe,
   Pause,
   Play,
   Plug,
@@ -43,10 +44,23 @@ const DEVICE_TOOL_NAMES = new Set([
   'wait_for_element'
 ]);
 
+const WEBVIEW_TOOL_NAMES = new Set([
+  'list_webviews',
+  'webview_eval',
+  'webview_query',
+  'webview_ancestors',
+  'webview_matched_styles',
+  'webview_focus_state',
+  'webview_navigate',
+  'webview_screenshot',
+  'webview_console',
+  'webview_network'
+]);
+
 export const McpView: React.FC = () => {
   const { toast } = useHubActions();
   const mcp = useMcpState();
-  const [toolFilter, setToolFilter] = useState<'all' | 'device' | 'workspace'>('all');
+  const [toolFilter, setToolFilter] = useState<'all' | 'device' | 'webview' | 'workspace'>('all');
   const [selectedCallId, setSelectedCallId] = useState<string | null>(null);
 
   const status = mcp.status;
@@ -54,7 +68,8 @@ export const McpView: React.FC = () => {
 
   const filteredTools = useMemo(() => {
     if (toolFilter === 'device') return mcp.tools.filter(t => DEVICE_TOOL_NAMES.has(t.name));
-    if (toolFilter === 'workspace') return mcp.tools.filter(t => !DEVICE_TOOL_NAMES.has(t.name));
+    if (toolFilter === 'webview') return mcp.tools.filter(t => WEBVIEW_TOOL_NAMES.has(t.name));
+    if (toolFilter === 'workspace') return mcp.tools.filter(t => !DEVICE_TOOL_NAMES.has(t.name) && !WEBVIEW_TOOL_NAMES.has(t.name));
     return mcp.tools;
   }, [mcp.tools, toolFilter]);
 
@@ -175,29 +190,35 @@ export const McpView: React.FC = () => {
             <span className="card__title">Available MCP Tools</span>
             <Badge tone="info">{filteredTools.length}</Badge>
             <span className="spacer" />
-            <Segmented<'all' | 'device' | 'workspace'>
+            <Segmented<'all' | 'device' | 'webview' | 'workspace'>
               size="sm"
               value={toolFilter}
               onChange={setToolFilter}
               options={[
                 { value: 'all', label: 'All' },
                 { value: 'device', label: 'Device Mirror', icon: <Smartphone size={12} /> },
+                { value: 'webview', label: 'WebView', icon: <Globe size={12} /> },
                 { value: 'workspace', label: 'Workspace', icon: <TerminalSquare size={12} /> }
               ]}
             />
           </div>
           <div className="card__body mcp-scroll" style={{ padding: 0 }}>
-            {filteredTools.map(tool => (
-              <div key={tool.name} className="mcp-tool-row">
-                <div className="row" style={{ gap: 8 }}>
-                  <code className="mcp-tool-row__name">{tool.name}</code>
-                  <Badge tone={DEVICE_TOOL_NAMES.has(tool.name) ? 'info' : 'neutral'}>
-                    {DEVICE_TOOL_NAMES.has(tool.name) ? 'Android' : 'Neemo'}
-                  </Badge>
+            {filteredTools.map(tool => {
+              const kind = DEVICE_TOOL_NAMES.has(tool.name)
+                ? { label: 'Android', tone: 'info' as const }
+                : WEBVIEW_TOOL_NAMES.has(tool.name)
+                  ? { label: 'WebView', tone: 'warning' as const }
+                  : { label: 'Neemo', tone: 'neutral' as const };
+              return (
+                <div key={tool.name} className="mcp-tool-row">
+                  <div className="row" style={{ gap: 8 }}>
+                    <code className="mcp-tool-row__name">{tool.name}</code>
+                    <Badge tone={kind.tone}>{kind.label}</Badge>
+                  </div>
+                  <p className="mcp-tool-row__desc">{tool.description}</p>
                 </div>
-                <p className="mcp-tool-row__desc">{tool.description}</p>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
 

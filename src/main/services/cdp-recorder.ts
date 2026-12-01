@@ -424,11 +424,15 @@ export class CdpSessionRecorder {
   }
 
   public async enable(): Promise<void> {
-    await this.send('Network.enable', {
-      maxTotalBufferSize: 200 * 1024 * 1024,
-      maxResourceBufferSize: 50 * 1024 * 1024,
-      maxPostDataSize: 5 * 1024 * 1024
-    });
+    try {
+      await this.send('Network.enable', {
+        maxTotalBufferSize: 200 * 1024 * 1024,
+        maxResourceBufferSize: 50 * 1024 * 1024,
+        maxPostDataSize: 5 * 1024 * 1024
+      });
+    } catch {
+      await this.send('Network.enable').catch(() => undefined);
+    }
     await this.send('Page.enable').catch(() => undefined);
     await this.send('Runtime.enable').catch(() => undefined);
     await this.send('Log.enable').catch(() => undefined);

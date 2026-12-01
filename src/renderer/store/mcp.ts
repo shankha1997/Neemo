@@ -6,6 +6,7 @@ import type {
   McpServerStatus,
   McpToolInvocationRecord
 } from '../../shared/mirror-types';
+import type { McpToolAllowRule } from '../../shared/types';
 
 export interface McpToolSummary {
   readonly name: string;
@@ -141,11 +142,25 @@ export async function exportAgentRecording(format: 'json' | 'ts'): Promise<{ can
   return await window.projectHubAPI.mcpExportRecording(format);
 }
 
-export async function resolveApprovalRequest(approvalId: string, approved: boolean): Promise<void> {
-  await window.projectHubAPI.mcpResolveApproval(approvalId, approved);
+export async function resolveApprovalRequest(
+  approvalId: string,
+  approved: boolean,
+  alwaysAllowScope?: 'tool' | 'tool_package' | 'tool_project'
+): Promise<void> {
+  await window.projectHubAPI.mcpResolveApproval(approvalId, approved, alwaysAllowScope);
   updateState({
     pendingApprovals: state.pendingApprovals.filter(a => a.approvalId !== approvalId)
   });
+}
+
+export async function updateMcpPolicySettings(patch: {
+  alwaysAllowReadOnly?: boolean;
+  allowedTools?: string[];
+  allowRules?: McpToolAllowRule[];
+}): Promise<AgentPolicyState> {
+  const policy = await window.projectHubAPI.mcpUpdatePolicySettings(patch);
+  if (state.status) updateState({ status: { ...state.status, policy } });
+  return policy;
 }
 
 export async function clearMcpRecords(): Promise<void> {

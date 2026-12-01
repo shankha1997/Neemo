@@ -48,6 +48,12 @@ export const McpApprovalDialog: React.FC = () => {
           <dl className="kv">
             <dt>Device</dt>
             <dd className="mono">{request.deviceId}</dd>
+            {request.packageName && (
+              <>
+                <dt>Target app</dt>
+                <dd className="mono">{request.packageName}</dd>
+              </>
+            )}
             <dt>Foreground app</dt>
             <dd className="mono">{request.foregroundPackage || 'unknown'}</dd>
             <dt>Reason</dt>
@@ -57,9 +63,23 @@ export const McpApprovalDialog: React.FC = () => {
           <pre className="mcp-snippet">{JSON.stringify(request.argumentsJson, null, 2)}</pre>
         </div>
 
-        <div className="dialog__footer">
+        <div className="dialog__footer" style={{ flexWrap: 'wrap', gap: 8 }}>
           <Button variant="danger" onClick={() => void resolveApprovalRequest(request.approvalId, false)}>
             Deny
+          </Button>
+          <span className="spacer" />
+          <Button
+            variant="secondary"
+            onClick={() =>
+              void resolveApprovalRequest(
+                request.approvalId,
+                true,
+                request.packageName ? 'tool_package' : request.projectId ? 'tool_project' : 'tool'
+              )
+            }
+          >
+            Always allow {request.action ? `${request.toolName}:${request.action}` : request.toolName}
+            {request.packageName ? ` for ${request.packageName}` : ''}
           </Button>
           <Button variant="primary" onClick={() => void resolveApprovalRequest(request.approvalId, true)}>
             Approve once

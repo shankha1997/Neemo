@@ -91,6 +91,7 @@ export const IPC_CHANNELS = {
   MCP_CLEAR_RECORDS: 'mcp:clear-records',
   MCP_GET_RECORDS: 'mcp:get-records',
   MCP_RESOLVE_APPROVAL: 'mcp:resolve-approval',
+  MCP_UPDATE_POLICY_SETTINGS: 'mcp:update-policy-settings',
   MCP_LIST_TOOLS: 'mcp:list-tools',
 
   // Settings & Storage

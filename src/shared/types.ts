@@ -50,6 +50,12 @@ export interface ProjectMetadata {
   description?: string;
   /** Mobile projects: command that builds and runs the app on a device (override). */
   deviceRunCommand?: string;
+  /** Optional Android applicationId / package name associated with this project for WebView & MCP rules. */
+  androidPackage?: string;
+  /** Per-project MCP tool allow list (e.g. `manage_app:launch`, `manage_app:force_stop`, `webview_eval`, `*`). */
+  mcpAllowedTools?: string[];
+  /** Allow MCP tools to return cookies, localStorage, and Authorization/Cookie/Set-Cookie headers for this project. */
+  mcpAllowSensitiveData?: boolean;
 }
 
 export interface ProjectOverrideConfig {
@@ -62,6 +68,12 @@ export interface ProjectOverrideConfig {
   defaultScript?: string;
   /** Mobile projects: command that builds and runs the app on a device; `{device}` = adb serial, `{port}` = Metro port. Empty = automatic. */
   deviceRunCommand?: string;
+  /** Optional Android applicationId / package name associated with this project for WebView & MCP rules. */
+  androidPackage?: string;
+  /** Per-project MCP tool allow list (e.g. `manage_app:launch`, `manage_app:force_stop`, `webview_eval`, `*`). */
+  mcpAllowedTools?: string[];
+  /** Allow MCP tools to return cookies, localStorage, and Authorization/Cookie/Set-Cookie headers for this project. */
+  mcpAllowSensitiveData?: boolean;
 }
 
 export interface PortConnectionInfo {
@@ -165,6 +177,17 @@ export interface DashboardMetrics {
   activeForwards: number;
 }
 
+export interface McpToolAllowRule {
+  /** Tool name (e.g. 'manage_app', 'webview_eval', 'tap') or '*' for any tool. */
+  tool: string;
+  /** Optional sub-action (e.g. 'launch', 'force_stop' for manage_app). */
+  action?: string;
+  /** Optional Android package name (e.g. 'com.example.app') or '*' for any app. */
+  packageName?: string;
+  /** Optional Neemo project ID or '*' for any project. */
+  projectId?: string;
+}
+
 export interface AppSettings {
   rootDirectories: string[];
   activeRootDirectory: string;
@@ -180,6 +203,12 @@ export interface AppSettings {
   mcpEnabled?: boolean;
   mcpPort?: number;
   mcpBearerToken?: string;
+  /** Always allow read-only MCP tools without prompting (enabled by default). */
+  mcpAlwaysAllowReadOnly?: boolean;
+  /** Per-tool allow list (e.g. 'manage_app:launch', 'manage_app:force_stop', 'webview_eval'). */
+  mcpAllowedTools?: string[];
+  /** Structured per-tool / per-app / per-project allow rules. */
+  mcpAllowRules?: McpToolAllowRule[];
   projectOverrides: Record<string, ProjectOverrideConfig>;
   windowBounds: {
     width: number;

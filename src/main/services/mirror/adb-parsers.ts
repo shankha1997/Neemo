@@ -389,3 +389,103 @@ export function filterLogEntries(entries: readonly LogcatEntry[], filter: Logcat
   return matched;
 }
 
+// ------------------------------------------------------------------ WebView & IME parsers
+
+export interface ParsedWebViewSocket {
+  readonly socketName: string;
+  readonly pid?: number;
+  readonly isListening: boolean;
+}
+
+export function parseWebViewUnixSockets(procNetUnixOut: string): readonly ParsedWebViewSocket[] {
+  const byName = new Map<string, ParsedWebViewSocket>();
+
+  for (const rawLine of procNetUnixOut.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('Num')) continue;
+    const cols = line.split(/\s+/);
+    if (cols.length < 8) continue;
+    const rawPath = cols[cols.length - 1] ?? '';
+    const cleaned = rawPath.replace(/\0+$/, '');
+    if (!cleaned.startsWith('@')) continue;
+    const socketName = cleaned.slice(1);
+    if (!socketName.includes('webview_devtools_remote') && !socketName.includes('_devtools_remote')) continue;
+
+    const flags = cols[3] ?? '';
+    const state = cols[5] ?? '';
+    const isListening = flags === '00010000' || state === '01';
+    const pidMatch = /_(\d+)$/.exec(socketName);
+    const pid = pidMatch?.[1] ? Number.parseInt(pidMatch[1], 10) : undefined;
+
+    const existing = byName.get(socketName);
+    if (!existing || (!existing.isListening && isListening)) {
+      byName.set(socketName, {
+        socketName,
+        ...(pid !== undefined && Number.isFinite(pid) && pid > 0 ? { pid } : {}),
+        isListening
+      });
+    }
+  }
+
+  return [...byName.values()];
+}
+
+export function parseProcessList(psOut: string): Map<number, string> {
+  const map = new Map<number, string>();
+  for (const rawLine of psOut.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || /^PID\b/i.test(line) || /^USER\b/i.test(line)) continue;
+    const parts = line.split(/\s+/);
+    if (parts.length < 2) continue;
+
+    let pid: number | null = null;
+    let name = '';
+    if (/^\d+$/.test(parts[0]!)) {
+      pid = Number.parseInt(parts[0]!, 10);
+      name = parts.slice(1).join(' ');
+    } else if (/^\d+$/.test(parts[1]!)) {
+      pid = Number.parseInt(parts[1]!, 10);
+      name = parts[parts.length - 1]!;
+    }
+    if (!pid || !Number.isFinite(pid)) continue;
+    // Strip trailing NULs or brackets/process suffixes handled later
+    const cleaned = name.replace(/\0.*$/, '').trim();
+    if (cleaned) map.set(pid, cleaned);
+  }
+  return map;
+}
+
+export function extractAndroidPackageFromProcessName(processName: string | undefined): string | null {
+  if (!processName) return null;
+  const cleaned = processName.replace(/\0.*$/, '').trim();
+  if (!cleaned) return null;
+  const firstTok = cleaned.split(/\s+/)[0] ?? '';
+  const basePkg = firstTok.split(':')[0]?.trim() ?? '';
+  if (/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$/.test(basePkg)) {
+    return basePkg;
+  }
+  return null;
+}
+
+export function isPackageDebuggable(dumpsysPackageOut: string): boolean {
+  return /(?:pkg)?flags=\[[^\]]*\bDEBUGGABLE\b/i.test(dumpsysPackageOut);
+}
+
+export interface InputMethodState {
+  readonly shown: boolean | null;
+  readonly inputMethodId?: string;
+}
+
+export function parseInputMethodState(dumpsysInputMethodOut: string): InputMethodState {
+  const shownMatch = /mInputShown=(true|false)/i.exec(dumpsysInputMethodOut);
+  const altMatch = /mIsInputViewShown=(true|false)/i.exec(dumpsysInputMethodOut);
+  const raw = shownMatch?.[1] ?? altMatch?.[1];
+  const shown = raw ? raw.toLowerCase() === 'true' : null;
+  const curIdMatch = /mCurId=([^\s]+)/i.exec(dumpsysInputMethodOut);
+  return {
+    shown,
+    ...(curIdMatch?.[1] ? { inputMethodId: curIdMatch[1] } : {})
+  };
+}
+
+

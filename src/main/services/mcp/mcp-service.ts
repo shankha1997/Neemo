@@ -7,7 +7,7 @@ import type {
   McpServerStatus,
   McpToolInvocationRecord
 } from '../../../shared/mirror-types';
-import type { MobileDevAction, StartProjectResult } from '../../../shared/types';
+import type { McpToolAllowRule, MobileDevAction, StartProjectResult } from '../../../shared/types';
 import { ChromiumBrowserManager } from '../chromium-browser';
 import { ConfigManager } from '../config-manager';
 import { ConsoleService } from '../console-service';
@@ -19,10 +19,12 @@ import { ProcessManager } from '../process-manager';
 import { StorageService } from '../storage-service';
 import { AgentSafetyPolicyEngine } from '../mirror/agent-safety-policy';
 import { MirrorManager } from '../mirror/mirror-manager';
+import { buildRegisteredAndroidAppMap } from './android-package-detector';
 import { McpStreamableHttpServer } from './http-transport';
 import { generateIdeClientConfigs } from './ide-config-generator';
 import { McpProtocolHandler } from './mcp-protocol-handler';
 import { McpToolRegistry } from './tool-registry';
+import { WebViewInspectorService } from './webview-inspector';
 
 const MAX_RECORD_HISTORY = 200;
 
@@ -47,6 +49,8 @@ export class McpService {
   private static server: McpStreamableHttpServer | null = null;
   private static handler: McpProtocolHandler | null = null;
   private static registry: McpToolRegistry | null = null;
+  private static webviewInspector: WebViewInspectorService | null = null;
+  private static snapshotHooked = false;
   private static lastError: string | undefined;
   private static port = 3848;
   private static bearerToken = '';
@@ -70,6 +74,12 @@ export class McpService {
     },
     onApprovalResolved: (approvalId, approved) => {
       for (const l of this.approvalResListeners) l({ approvalId, approved });
+    },
+    onAllowRuleAdded: () => {
+      const state = this.safetyPolicy.getState();
+      StorageService.updateSettings({
+        mcpAllowRules: state.allowRules.map(r => ({ ...r }))
+      });
     }
   });
 
@@ -91,7 +101,48 @@ export class McpService {
   public static async initialize(options?: McpServiceInitOptions): Promise<McpServerStatus> {
     if (options?.startProject) this.projectStarter = options.startProject;
 
+    if (!this.webviewInspector) {
+      this.webviewInspector = new WebViewInspectorService({
+        adb: {
+          requireReadyDevice: id => MirrorManager.adbAdapter.requireReadyDevice(id),
+          getDeviceState: id => MirrorManager.adbAdapter.getDeviceState(id),
+          execText: (id, cmd) => MirrorManager.adbAdapter.socketClient.execText(id, cmd),
+          forward: (id, l, r) => MirrorManager.adbAdapter.socketClient.forward(id, l, r),
+          removeForward: (id, l) => MirrorManager.adbAdapter.socketClient.removeForward(id, l),
+          getInputMethodState: id => MirrorManager.adbAdapter.getInputMethodState(id)
+        },
+        desktop: {
+          getTarget: id => ChromiumBrowserManager.getCdpTarget(id)
+        },
+        projects: {
+          getProjects: () => ConfigManager.applyOverrides(StorageService.getProjects())
+        }
+      });
+    }
+
+    if (!this.snapshotHooked) {
+      this.snapshotHooked = true;
+      MirrorManager.adbAdapter.onDeviceSnapshot(readyIds => {
+        void this.webviewInspector?.syncConnectedDevices(readyIds);
+      });
+    }
+
+    this.safetyPolicy.setProjectPolicyResolver(({ projectId, packageName }) => {
+      const projects = ConfigManager.applyOverrides(StorageService.getProjects());
+      let resolvedProject = projectId ? projects.find(p => p.id === projectId) : undefined;
+      if (!resolvedProject && packageName) {
+        const reg = buildRegisteredAndroidAppMap(projects).get(packageName.toLowerCase());
+        if (reg) resolvedProject = projects.find(p => p.id === reg.projectId);
+      }
+      if (!resolvedProject) return null;
+      return {
+        projectId: resolvedProject.id,
+        allowedTools: resolvedProject.mcpAllowedTools ?? []
+      };
+    });
+
     if (!this.registry) {
+      const wv = this.webviewInspector;
       this.registry = new McpToolRegistry({
         safetyPolicy: this.safetyPolicy,
         onRecordInvocation: record => this.upsertRecord(record),
@@ -147,6 +198,10 @@ export class McpService {
             ConsoleService.flush();
             return ConsoleService.get(id).slice(-(limit ?? 100));
           },
+          isSensitiveDataAllowed: id => {
+            const found = ConfigManager.applyOverrides(StorageService.getProjects()).find(p => p.id === id);
+            return Boolean(found?.mcpAllowSensitiveData);
+          },
           openBrowser: async (id, url) => {
             const p = ConfigManager.applyOverrides(StorageService.getProjects()).find(x => x.id === id);
             const port = p?.allocatedPort || p?.preferredPort || p?.configuredPort;
@@ -162,6 +217,19 @@ export class McpService {
           stopPortForward: async id => await PortForwardingService.stopForwarding(id, 'MCP agent request'),
           runOnDevice: async (id, serial) => await DeviceManager.runOnDevice(id, serial),
           devAction: async (id, action: MobileDevAction) => await DeviceManager.devAction(id, action)
+        },
+        webview: {
+          listWebViews: deviceId => wv.listWebViews(deviceId),
+          eval: args => wv.eval(args),
+          query: args => wv.query(args),
+          ancestors: args => wv.ancestors(args),
+          matchedStyles: args => wv.matchedStyles(args),
+          focusState: args => wv.focusState(args),
+          navigate: args => wv.navigate(args),
+          screenshot: args => wv.screenshot(args),
+          getConsole: args => wv.getConsole(args),
+          getNetwork: args => wv.getNetwork(args),
+          peekTargetPolicyContext: args => wv.peekTargetPolicyContext(args)
         }
       });
     }
@@ -176,6 +244,7 @@ export class McpService {
       this.enabled = settings.mcpEnabled !== false;
       this.port = this.clampPort(settings.mcpPort ?? 3848);
       this.bearerToken = settings.mcpBearerToken ?? '';
+      this.syncPolicyFromSettings();
     }
 
     if (this.enabled) {
@@ -215,7 +284,33 @@ export class McpService {
     return this.getStatus();
   }
 
+  public static syncPolicyFromSettings(): AgentPolicyState {
+    const settings = StorageService.getSettings();
+    return this.safetyPolicy.updatePolicySettings({
+      alwaysAllowReadOnly: settings.mcpAlwaysAllowReadOnly !== false,
+      allowedTools: settings.mcpAllowedTools ?? [],
+      allowRules: settings.mcpAllowRules ?? []
+    });
+  }
+
+  public static updatePolicySettings(patch: {
+    readonly alwaysAllowReadOnly?: boolean;
+    readonly allowedTools?: readonly string[];
+    readonly allowRules?: readonly McpToolAllowRule[];
+  }): AgentPolicyState {
+    const next = this.safetyPolicy.updatePolicySettings(patch);
+    StorageService.updateSettings({
+      mcpAlwaysAllowReadOnly: next.alwaysAllowReadOnly,
+      mcpAllowedTools: [...next.allowedTools],
+      mcpAllowRules: next.allowRules.map(r => ({ ...r }))
+    });
+    return next;
+  }
+
   public static async stop(): Promise<McpServerStatus> {
+    if (this.webviewInspector) {
+      await this.webviewInspector.disposeAll().catch(() => undefined);
+    }
     if (this.server) {
       await this.server.stop();
       this.server = null;

@@ -24,6 +24,8 @@ import { applyWindowChrome, fitWindow, trackWindowState, windowBackground } from
 import { NetworkTracker } from './network-tracker';
 import { ConsoleService } from './console-service';
 import { StorageService } from './storage-service';
+import type { DesktopBrowserTarget } from './mcp/webview-inspector';
+import { ProtocolError } from '../../shared/mirror-types';
 
 interface SimSession {
   projectId: string;
@@ -39,6 +41,10 @@ interface SimSession {
   devtoolsBounds?: { x: number; y: number; width: number; height: number; visible: boolean };
   light?: boolean;
   recorder?: CdpSessionRecorder;
+  cdpListeners: Set<(method: string, params: any) => void>;
+  cdpStyleSheets: Map<string, string>;
+  domAgentEnabled?: boolean;
+  cssAgentEnabled?: boolean;
   debuggerCleanup?: () => void;
   intentionalDetach?: boolean;
   currentUrl?: string;
@@ -297,6 +303,8 @@ export class ChromiumBrowserManager {
       port,
       partition,
       light,
+      cdpListeners: new Set(),
+      cdpStyleSheets: new Map(),
       reloadWatchdog: new ReloadWatchdog(),
       popups: new Set()
     };
@@ -416,6 +424,91 @@ export class ChromiumBrowserManager {
   public static isBrowserOpen(projectId: string): boolean {
     const s = this.sessions.get(projectId);
     return !!s && !s.window.isDestroyed();
+  }
+
+  /**
+   * Returns a unified CDP + console/network target handle for Neemo's desktop browser
+   * tab belonging to `projectId` (waiting briefly if the browser just opened).
+   */
+  public static async getCdpTarget(projectId: string, waitMs = 4000): Promise<DesktopBrowserTarget> {
+    const deadline = Date.now() + waitMs;
+    let s = this.sessions.get(projectId);
+    if (!s || s.window.isDestroyed()) {
+      throw new ProtocolError(
+        `Neemo desktop browser is not open for project "${projectId}". Call open_project_browser first.`
+      );
+    }
+
+    while (Date.now() < deadline) {
+      s = this.sessions.get(projectId);
+      if (!s || s.window.isDestroyed()) {
+        throw new ProtocolError(`Neemo desktop browser for project "${projectId}" closed.`);
+      }
+      if (s.page && !s.page.isDestroyed() && s.page.debugger.isAttached()) {
+        break;
+      }
+      await new Promise(r => setTimeout(r, 50));
+    }
+
+    s = this.sessions.get(projectId);
+    const page = s?.page;
+    if (!s || s.window.isDestroyed() || !page || page.isDestroyed()) {
+      throw new ProtocolError(`Neemo desktop browser page for project "${projectId}" is not ready.`);
+    }
+    if (!page.debugger.isAttached()) {
+      await this.attachDebugger(s);
+    }
+    if (!page.debugger.isAttached()) {
+      throw new ProtocolError(`CDP debugger is not attached for project "${projectId}".`);
+    }
+
+    const sessionRef = s;
+    return {
+      projectId,
+      sendCommand: async <T = any>(method: string, params?: Record<string, unknown>): Promise<T> => {
+        if (sessionRef.window.isDestroyed() || page.isDestroyed()) {
+          throw new ProtocolError(`Neemo desktop browser for project "${projectId}" is closed.`);
+        }
+        if (!page.debugger.isAttached()) {
+          await this.attachDebugger(sessionRef);
+        }
+        return (await page.debugger.sendCommand(method, params)) as T;
+      },
+      onCdpEvent: (listener: (method: string, params: any) => void) => {
+        sessionRef.cdpListeners.add(listener);
+        return () => sessionRef.cdpListeners.delete(listener);
+      },
+      ensureDomAndCss: async () => {
+        if (!page.debugger.isAttached()) {
+          await this.attachDebugger(sessionRef);
+        }
+        if (!sessionRef.domAgentEnabled) {
+          await page.debugger.sendCommand('DOM.enable').catch(() => undefined);
+          sessionRef.domAgentEnabled = true;
+        }
+        if (!sessionRef.cssAgentEnabled) {
+          await page.debugger.sendCommand('CSS.enable').catch(() => undefined);
+          sessionRef.cssAgentEnabled = true;
+        }
+      },
+      getStyleSheetUrls: () => sessionRef.cdpStyleSheets,
+      getConsoleLogs: (limit = 100) => {
+        ConsoleService.flush();
+        return ConsoleService.get(projectId).slice(-limit);
+      },
+      getNetworkRequests: (limit = 100) => {
+        NetworkTracker.flush();
+        return NetworkTracker.getRequests(projectId).slice(-limit);
+      },
+      getNetworkDetails: async (requestId: string) => await NetworkTracker.getDetails(projectId, requestId),
+      getUrl: () => {
+        try {
+          return page.isDestroyed() ? sessionRef.currentUrl || '' : page.getURL();
+        } catch {
+          return sessionRef.currentUrl || '';
+        }
+      }
+    };
   }
 
   public static reloadBrowser(projectId: string): void {
@@ -595,8 +688,29 @@ export class ChromiumBrowserManager {
     });
     s.recorder?.dispose();
     s.recorder = recorder;
+    s.cdpStyleSheets.clear();
+    s.domAgentEnabled = false;
+    s.cssAgentEnabled = false;
 
-    const onMessage = (_event: unknown, method: string, params: any) => recorder.handle(method, params);
+    const onMessage = (_event: unknown, method: string, params: any) => {
+      recorder.handle(method, params);
+      if (method === 'CSS.styleSheetAdded' && params?.header?.styleSheetId) {
+        const h = params.header;
+        const label = h.sourceURL || h.title || (h.isInline ? '<inline>' : h.origin === 'user-agent' ? '<user-agent>' : '');
+        s.cdpStyleSheets.set(String(h.styleSheetId), String(label));
+      } else if (method === 'CSS.styleSheetRemoved' && params?.styleSheetId) {
+        s.cdpStyleSheets.delete(String(params.styleSheetId));
+      } else if (method === 'DOM.documentUpdated') {
+        s.cdpStyleSheets.clear();
+      }
+      for (const listener of s.cdpListeners) {
+        try {
+          listener(method, params);
+        } catch {
+          /* ignore */
+        }
+      }
+    };
     const cleanup = () => {
       dbg.removeListener('message', onMessage);
       dbg.removeListener('detach', onDetach);

@@ -1,3 +1,5 @@
+import type { McpToolAllowRule } from './types';
+
 // Pure domain types, errors, and invariants for Device Mirror & MCP agent control.
 // Ported and adapted from D:\Device Mirror (@mirror/core-domain).
 
@@ -344,6 +346,9 @@ export interface AgentApprovalRequest {
   readonly callId: string;
   readonly deviceId: string;
   readonly toolName: string;
+  readonly action?: string;
+  readonly packageName?: string;
+  readonly projectId?: string;
   readonly clientName: string;
   readonly foregroundPackage: string;
   readonly reason: SensitiveReason;
@@ -364,6 +369,9 @@ export interface RecordedAgentStep {
 export interface AgentPolicyState {
   readonly paused: boolean;
   readonly sensitiveGateEnabled: boolean;
+  readonly alwaysAllowReadOnly: boolean;
+  readonly allowedTools: readonly string[];
+  readonly allowRules: readonly McpToolAllowRule[];
   readonly sensitivePackages: readonly string[];
   readonly sensitiveKeywords: readonly string[];
   readonly recordingActive: boolean;
@@ -527,11 +535,35 @@ export class AgentApprovalDeniedError extends MirrorDomainError {
 }
 
 export class AgentApprovalTimeoutError extends MirrorDomainError {
-  constructor(toolName: string, timeoutMs: number) {
+  constructor(
+    toolName: string,
+    timeoutMs: number,
+    context?: { readonly action?: string; readonly packageName?: string; readonly projectId?: string }
+  ) {
+    const toolLabel = context?.action ? `${toolName}:${context.action}` : toolName;
+    const scopeLabel = context?.packageName
+      ? ` for "${context.packageName}"`
+      : context?.projectId
+        ? ` for project "${context.projectId}"`
+        : '';
     super(
       'AGENT_APPROVAL_TIMEOUT',
-      `MCP tool "${toolName}" timed out waiting for user approval after ${timeoutMs}ms.`,
-      { recoverable: true, details: { toolName, timeoutMs } }
+      `MCP tool "${toolName}"${scopeLabel} timed out waiting for user approval after ${timeoutMs}ms. ` +
+        `To run without prompting, allow "${toolLabel}"${scopeLabel} in Neemo Settings > AI Tools & MCP Server > Tool Allow List (` +
+        `mcpAllowRules / mcpAllowedTools)` +
+        `${context?.projectId || context?.packageName ? ', or in Project Settings > MCP Tool Permissions' : ''}` +
+        `, or disable "Sensitive Screen Gate" (sensitiveGateEnabled) in AI Agents.`,
+      {
+        recoverable: true,
+        details: {
+          toolName,
+          timeoutMs,
+          ...(context?.action ? { action: context.action } : {}),
+          ...(context?.packageName ? { packageName: context.packageName } : {}),
+          ...(context?.projectId ? { projectId: context.projectId } : {}),
+          settingsToChange: ['mcpAllowRules', 'mcpAllowedTools', 'sensitiveGateEnabled']
+        }
+      }
     );
   }
 }
