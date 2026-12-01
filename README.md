@@ -109,6 +109,15 @@ and test on a real phone.
 
 <img src="docs/mcp.svg" alt="AI coding tools call Neemo's MCP server, which checks each call in a safety layer and runs it through 15 workspace tools and 14 Android tools" width="100%">
 
+<br><br>
+
+<table>
+<tr>
+<td width="50%"><img width="440" src="docs/screenshots/mirror.png" alt="Devices tab of a React Native project: the Pixel emulator mirrored live in the right pane, with the hardware button rail beside it"><br><sub><b>Device Mirror.</b> The emulator's screen live in the Devices tab, with its hardware buttons beside it.</sub></td>
+<td width="50%"><img width="440" src="docs/screenshots/ai-agents.png" alt="AI Agents page: MCP server status, kill switch, sensitive screen gate, step recorder, the 29 tools and the live tool activity feed"><br><sub><b>AI Agents.</b> Server status, safety controls, the tool catalogue and every call an agent makes.</sub></td>
+</tr>
+</table>
+
 <br>
 <img src="docs/divider.svg" width="100%" alt="">
 <br>
