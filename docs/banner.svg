@@ -1,132 +1,238 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 360" width="1280" height="360" role="img" aria-labelledby="t d">
-  <title id="t">Neemo: every dev server on your machine, in one window</title>
-  <desc id="d">Banner with the tagline and the four things Neemo does: run, route, share and inspect.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 420" width="1280" height="420" role="img" aria-labelledby="t d">
+  <title id="t">Neemo: every dev server, every device, every AI agent, in one window</title>
+  <desc id="d">Animated banner. Left: the tagline and six things Neemo does: run, route, share, inspect, mirror and automate. Right: a Neemo window listing running projects, an Android phone mirrored live beside it, and an AI agent calling Neemo's MCP tools.</desc>
   <defs>
-    <clipPath id="card"><rect width="1280" height="360" rx="28"/></clipPath>
-    <radialGradient id="glowRed" cx="0.12" cy="0.1" r="0.75">
-      <stop offset="0" stop-color="#ef4f5f" stop-opacity="0.62"/>
-      <stop offset="1" stop-color="#ef4f5f" stop-opacity="0"/>
+    <clipPath id="card"><rect width="1280" height="420" rx="28"/></clipPath>
+    <radialGradient id="gRed" cx="0.1" cy="0.08" r="0.7">
+      <stop offset="0" stop-color="#ef4f5f" stop-opacity="0.6"/><stop offset="1" stop-color="#ef4f5f" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="glowOrange" cx="0.55" cy="1.15" r="0.6">
-      <stop offset="0" stop-color="#e86c37" stop-opacity="0.5"/>
-      <stop offset="1" stop-color="#e86c37" stop-opacity="0"/>
+    <radialGradient id="gOrange" cx="0.45" cy="1.2" r="0.6">
+      <stop offset="0" stop-color="#e86c37" stop-opacity="0.45"/><stop offset="1" stop-color="#e86c37" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="glowPurple" cx="0.98" cy="0.05" r="0.7">
-      <stop offset="0" stop-color="#6c42c1" stop-opacity="0.6"/>
-      <stop offset="1" stop-color="#6c42c1" stop-opacity="0"/>
+    <radialGradient id="gPurple" cx="0.95" cy="0.0" r="0.7">
+      <stop offset="0" stop-color="#6c42c1" stop-opacity="0.65"/><stop offset="1" stop-color="#6c42c1" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="gTeal" cx="0.9" cy="1.1" r="0.55">
+      <stop offset="0" stop-color="#22b8a6" stop-opacity="0.35"/><stop offset="1" stop-color="#22b8a6" stop-opacity="0"/>
     </radialGradient>
     <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#f4606f"/>
-      <stop offset="1" stop-color="#e23744"/>
+      <stop offset="0" stop-color="#f4606f"/><stop offset="1" stop-color="#e23744"/>
     </linearGradient>
-    <linearGradient id="headline" x1="0" y1="0" x2="1" y2="0">
+    <linearGradient id="shine" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0" stop-color="#ffffff"/>
-      <stop offset="1" stop-color="#ffd9de"/>
+      <stop offset="0.45" stop-color="#ffd0d6"/>
+      <stop offset="0.55" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d8c8ff"/>
+      <animate attributeName="x1" values="-1;1" dur="6s" repeatCount="indefinite"/>
+      <animate attributeName="x2" values="0;2" dur="6s" repeatCount="indefinite"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a1640"/><stop offset="1" stop-color="#121a2e"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#22b8a6" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#5ee6d3" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#22b8a6" stop-opacity="0"/>
     </linearGradient>
     <pattern id="dots" width="26" height="26" patternUnits="userSpaceOnUse">
       <circle cx="2" cy="2" r="1.1" fill="#ffffff" fill-opacity="0.07"/>
     </pattern>
+    <path id="streamPath" d="M1086 230 C 1062 230, 1066 196, 1040 196"/>
   </defs>
   <style>
     text { font-family: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif; }
     .mono { font-family: 'Cascadia Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace; }
-    .drift { animation: drift 14s ease-in-out infinite alternate; transform-origin: 640px 180px; }
+    .drift { animation: drift 16s ease-in-out infinite alternate; }
+    .drift2 { animation: drift2 19s ease-in-out infinite alternate; }
     .ping { animation: ping 2.4s ease-out infinite; transform-box: fill-box; transform-origin: center; }
-    @keyframes drift { from { transform: translateX(-26px) scale(1); } to { transform: translateX(26px) scale(1.06); } }
-    @keyframes ping { 0% { transform: scale(1); opacity: 0.7; } 70%, 100% { transform: scale(2.6); opacity: 0; } }
-    @media (prefers-reduced-motion: reduce) { .drift, .ping { animation: none; } }
+    .float { animation: float 6s ease-in-out infinite; }
+    .float2 { animation: float 7s ease-in-out -3s infinite; }
+    .rise { animation: rise 0.9s cubic-bezier(.2,.8,.2,1) both; }
+    .r1 { animation-delay: .05s } .r2 { animation-delay: .15s } .r3 { animation-delay: .25s }
+    .chip { animation: pop .7s cubic-bezier(.3,1.5,.5,1) both; transform-box: fill-box; transform-origin: center; }
+    .c1 { animation-delay: .5s } .c2 { animation-delay: .6s } .c3 { animation-delay: .7s }
+    .c4 { animation-delay: .8s } .c5 { animation-delay: .9s } .c6 { animation-delay: 1s }
+    .new { animation: glow 2.2s ease-in-out infinite; }
+    .typing { animation: type 7s steps(30, end) infinite; }
+    .caret { animation: blink 1s steps(1) infinite; }
+    .tap { animation: tap 3.2s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+    .scan { animation: scan 3.2s linear infinite; }
+    .bar { animation: bar 1.6s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: left center; }
+    @keyframes drift { from { transform: translate(-30px, 0) scale(1); } to { transform: translate(30px, -10px) scale(1.06); } }
+    @keyframes drift2 { from { transform: translate(20px, 10px); } to { transform: translate(-30px, -6px); } }
+    @keyframes ping { 0% { transform: scale(1); opacity: .75; } 70%, 100% { transform: scale(2.8); opacity: 0; } }
+    @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+    @keyframes rise { from { transform: translateY(16px); } to { transform: none; } }
+    @keyframes pop { from { transform: scale(.6); } to { transform: none; } }
+    @keyframes glow { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+    @keyframes type { 0% { width: 0; } 45%, 85% { width: 214px; } 100% { width: 0; } }
+    @keyframes blink { 50% { opacity: 0; } }
+    @keyframes tap { 0%, 40% { transform: scale(.2); opacity: 0; } 45% { opacity: .9; } 75%, 100% { transform: scale(2.2); opacity: 0; } }
+    @keyframes scan { from { transform: translateY(0); } to { transform: translateY(226px); } }
+    @keyframes bar { from { transform: scaleX(.35); } to { transform: scaleX(1); } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
   </style>
 
   <g clip-path="url(#card)">
-    <rect width="1280" height="360" fill="#121212"/>
+    <rect width="1280" height="420" fill="#111111"/>
     <g class="drift">
-      <rect x="-80" width="1440" height="360" fill="url(#glowRed)"/>
-      <rect x="-80" width="1440" height="360" fill="url(#glowOrange)"/>
-      <rect x="-80" width="1440" height="360" fill="url(#glowPurple)"/>
+      <rect x="-80" width="1440" height="420" fill="url(#gRed)"/>
+      <rect x="-80" width="1440" height="420" fill="url(#gOrange)"/>
     </g>
-    <rect width="1280" height="360" fill="url(#dots)"/>
+    <g class="drift2">
+      <rect x="-80" width="1440" height="420" fill="url(#gPurple)"/>
+      <rect x="-80" width="1440" height="420" fill="url(#gTeal)"/>
+    </g>
+    <rect width="1280" height="420" fill="url(#dots)"/>
 
     <!-- eyebrow -->
-    <g transform="translate(72 64)">
-      <rect width="286" height="34" rx="17" fill="#ffffff" fill-opacity="0.1" stroke="#ffffff" stroke-opacity="0.16"/>
+    <g class="rise r1"><g transform="translate(64 54)">
+      <rect width="330" height="34" rx="17" fill="#ffffff" fill-opacity="0.09" stroke="#ffffff" stroke-opacity="0.16"/>
       <circle cx="20" cy="17" r="5" fill="#5fd47a" class="ping"/>
       <circle cx="20" cy="17" r="5" fill="#5fd47a"/>
-      <text x="36" y="22.5" font-size="14" font-weight="600" fill="#f4f4f4" letter-spacing="0.3">Desktop app for Windows 10 / 11</text>
-    </g>
+      <text x="36" y="22.5" font-size="14" fill="#e8e8e8" font-weight="600">Desktop control centre for developers</text>
+    </g></g>
+    <g class="rise r1"><g transform="translate(406 54)">
+      <rect width="168" height="34" rx="17" fill="url(#accent)" class="new"/>
+      <text x="16" y="22.5" font-size="13.5" fill="#ffffff" font-weight="700">NEW · Mirror + MCP</text>
+    </g></g>
 
     <!-- headline -->
-    <text x="72" y="158" font-size="44" font-weight="700" fill="url(#headline)" letter-spacing="-0.8">Every dev server on your machine.</text>
-    <text x="72" y="212" font-size="44" font-weight="700" fill="#ffffff" letter-spacing="-0.8">One window. One click.</text>
+    <g class="rise r2">
+      <text x="62" y="146" font-size="52" font-weight="800" fill="url(#shine)" letter-spacing="-1">Every dev server.</text>
+      <text x="62" y="204" font-size="52" font-weight="800" fill="#ffffff" letter-spacing="-1">Every device. <tspan fill="#ff7e8b">Every agent.</tspan></text>
+    </g>
+    <text x="64" y="244" font-size="18" fill="#c9c9c9" class="rise r3">Run projects, end port fights, mirror Android phones and let AI tools drive it all.</text>
 
-    <!-- what it does -->
-    <g transform="translate(72 268)" font-size="16" font-weight="600">
-      <g>
-        <rect width="150" height="44" rx="12" fill="#5fd47a" fill-opacity="0.14" stroke="#5fd47a" stroke-opacity="0.4"/>
-        <path d="M22 14 L34 22 L22 30 Z" fill="#5fd47a"/>
-        <text x="46" y="27.5" fill="#a3f0b5">Run</text>
-        <text x="80" y="27.5" fill="#f4f4f4" fill-opacity="0.7" font-weight="400" font-size="14">projects</text>
-      </g>
-      <g transform="translate(166 0)">
-        <rect width="150" height="44" rx="12" fill="#9cc0ff" fill-opacity="0.14" stroke="#9cc0ff" stroke-opacity="0.4"/>
-        <g stroke="#9cc0ff" stroke-width="2" fill="none">
-          <circle cx="24" cy="14.5" r="3.5"/><circle cx="24" cy="29.5" r="3.5"/><line x1="24" y1="18" x2="24" y2="26"/>
+    <!-- capability chips -->
+    <g transform="translate(64 276)" font-size="15" font-weight="700">
+      <g><g class="chip c1">
+        <rect width="104" height="40" rx="12" fill="#5fd47a" fill-opacity="0.14" stroke="#5fd47a" stroke-opacity="0.45"/>
+        <path d="M18 13 L29 20 L18 27 Z" fill="#5fd47a"/>
+        <text x="38" y="25.5" fill="#a3f0b5">Run</text>
+      </g></g>
+      <g transform="translate(114 0)"><g class="chip c2">
+        <rect width="118" height="40" rx="12" fill="#9cc0ff" fill-opacity="0.14" stroke="#9cc0ff" stroke-opacity="0.45"/>
+        <g stroke="#9cc0ff" stroke-width="2" fill="none"><circle cx="22" cy="13.5" r="3.2"/><circle cx="22" cy="26.5" r="3.2"/><line x1="22" y1="17" x2="22" y2="23"/></g>
+        <text x="38" y="25.5" fill="#bcd5ff">Route</text>
+      </g></g>
+      <g transform="translate(242 0)"><g class="chip c3">
+        <rect width="116" height="40" rx="12" fill="#f4a266" fill-opacity="0.14" stroke="#f4a266" stroke-opacity="0.45"/>
+        <g stroke="#f4a266" stroke-width="2" fill="#f4a266"><line x1="18" y1="20" x2="29" y2="14"/><line x1="18" y1="20" x2="29" y2="26"/><circle cx="18" cy="20" r="3"/><circle cx="29" cy="14" r="3"/><circle cx="29" cy="26" r="3"/></g>
+        <text x="40" y="25.5" fill="#ffc699">Share</text>
+      </g></g>
+      <g transform="translate(368 0)"><g class="chip c4">
+        <rect width="124" height="40" rx="12" fill="#b89df0" fill-opacity="0.16" stroke="#b89df0" stroke-opacity="0.5"/>
+        <path d="M13 20 h5 l3.5 -8 l5 16 l3.5 -8 h5" fill="none" stroke="#b89df0" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="42" y="25.5" fill="#d3c2ff">Inspect</text>
+      </g></g>
+      <g transform="translate(502 0)"><g class="chip c5">
+        <rect width="122" height="40" rx="12" fill="#22b8a6" fill-opacity="0.18" stroke="#5ee6d3" stroke-opacity="0.6"/>
+        <rect x="14" y="9" width="13" height="22" rx="3" fill="none" stroke="#5ee6d3" stroke-width="2"/>
+        <circle cx="20.5" cy="27" r="1.2" fill="#5ee6d3"/>
+        <text x="36" y="25.5" fill="#9ff3e7">Mirror</text>
+      </g></g>
+      <g transform="translate(634 0)"><g class="chip c6">
+        <rect width="146" height="40" rx="12" fill="#ef4f5f" fill-opacity="0.18" stroke="#ff7e8b" stroke-opacity="0.6"/>
+        <rect x="12" y="12" width="18" height="15" rx="4" fill="none" stroke="#ff7e8b" stroke-width="2"/>
+        <circle cx="18" cy="19.5" r="1.6" fill="#ff7e8b"/><circle cx="24" cy="19.5" r="1.6" fill="#ff7e8b"/>
+        <line x1="21" y1="8" x2="21" y2="12" stroke="#ff7e8b" stroke-width="2"/>
+        <text x="38" y="25.5" fill="#ffb3bb">Automate</text>
+      </g></g>
+    </g>
+
+    <!-- footer hint -->
+    <text x="64" y="364" font-size="13.5" fill="#9c9c9c" class="rise r3">Windows 10 / 11 · free and open source · no account · nothing collected</text>
+
+    <!-- ============ right side: window + phone + agent ============ -->
+    <g class="float">
+      <g transform="translate(786 96)">
+        <rect width="250" height="244" rx="18" fill="#161616" fill-opacity="0.95" stroke="#ffffff" stroke-opacity="0.14"/>
+        <circle cx="22" cy="20" r="4.5" fill="#ff7e8b"/><circle cx="38" cy="20" r="4.5" fill="#f8d149"/><circle cx="54" cy="20" r="4.5" fill="#5fd47a"/>
+        <text x="76" y="24.5" font-size="12" fill="#b5b5b5" font-weight="600">Neemo · Projects</text>
+        <line x1="0" y1="38" x2="250" y2="38" stroke="#ffffff" stroke-opacity="0.09"/>
+        <g class="mono" font-size="12">
+          <g transform="translate(14 52)">
+            <rect width="222" height="32" rx="9" fill="#ffffff" fill-opacity="0.05"/>
+            <circle cx="16" cy="16" r="4.5" fill="#5fd47a" class="ping"/><circle cx="16" cy="16" r="4.5" fill="#5fd47a"/>
+            <text x="30" y="20" fill="#f4f4f4">storefront-web</text>
+            <text x="176" y="20" fill="#5fd47a">:5173</text>
+          </g>
+          <g transform="translate(14 92)">
+            <rect width="222" height="32" rx="9" fill="#ffffff" fill-opacity="0.05"/>
+            <circle cx="16" cy="16" r="4.5" fill="#5fd47a"/>
+            <text x="30" y="20" fill="#f4f4f4">orders-api</text>
+            <text x="176" y="20" fill="#5fd47a">:4000</text>
+          </g>
+          <g transform="translate(14 132)">
+            <rect width="222" height="32" rx="9" fill="#ffffff" fill-opacity="0.05"/>
+            <circle cx="16" cy="16" r="4.5" fill="#f8d149" class="ping"/><circle cx="16" cy="16" r="4.5" fill="#f8d149"/>
+            <text x="30" y="20" fill="#f4f4f4">rider-app</text>
+            <text x="168" y="20" fill="#f8d149">:8081</text>
+          </g>
+          <g transform="translate(14 176)" font-size="11">
+            <text x="2" y="10" fill="#5fd47a">GET</text><text x="38" y="10" fill="#b5b5b5">/api/rides</text><text x="196" y="10" fill="#5fd47a">200</text>
+            <text x="2" y="30" fill="#f8d149">POST</text><text x="38" y="30" fill="#b5b5b5">/api/book</text><text x="196" y="30" fill="#5fd47a">201</text>
+            <rect x="2" y="42" width="200" height="4" rx="2" fill="#ffffff" fill-opacity="0.07"/>
+            <rect x="2" y="42" width="200" height="4" rx="2" fill="#b89df0" class="bar"/>
+          </g>
         </g>
-        <text x="40" y="27.5" fill="#9cc0ff">Route</text>
-        <text x="92" y="27.5" fill="#f4f4f4" fill-opacity="0.7" font-weight="400" font-size="14">ports</text>
-      </g>
-      <g transform="translate(332 0)">
-        <rect width="166" height="44" rx="12" fill="#f4a266" fill-opacity="0.14" stroke="#f4a266" stroke-opacity="0.4"/>
-        <g stroke="#f4a266" stroke-width="2" fill="#f4a266">
-          <line x1="22" y1="22" x2="34" y2="15"/><line x1="22" y1="22" x2="34" y2="29"/>
-          <circle cx="22" cy="22" r="3.5"/><circle cx="34" cy="15" r="3.5"/><circle cx="34" cy="29" r="3.5"/>
-        </g>
-        <text x="48" y="27.5" fill="#f4a266">Share</text>
-        <text x="98" y="27.5" fill="#f4f4f4" fill-opacity="0.7" font-weight="400" font-size="14">links</text>
-      </g>
-      <g transform="translate(514 0)">
-        <rect width="188" height="44" rx="12" fill="#b89df0" fill-opacity="0.16" stroke="#b89df0" stroke-opacity="0.45"/>
-        <path d="M16 22 h6 l4 -9 l6 18 l4 -9 h6" fill="none" stroke="#b89df0" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-        <text x="52" y="27.5" fill="#b89df0">Inspect</text>
-        <text x="114" y="27.5" fill="#f4f4f4" fill-opacity="0.7" font-weight="400" font-size="14">requests</text>
       </g>
     </g>
 
-    <!-- mini window on the right -->
-    <g transform="translate(852 58)">
-      <rect width="356" height="244" rx="18" fill="#151515" fill-opacity="0.92" stroke="#ffffff" stroke-opacity="0.14"/>
-      <circle cx="24" cy="22" r="5" fill="#ff7e8b"/><circle cx="42" cy="22" r="5" fill="#f8d149"/><circle cx="60" cy="22" r="5" fill="#5fd47a"/>
-      <rect x="84" y="13" width="248" height="18" rx="9" fill="#ffffff" fill-opacity="0.07"/>
-      <text x="96" y="26" class="mono" font-size="10.5" fill="#b5b5b5">localhost:5173</text>
-      <line x1="0" y1="44" x2="356" y2="44" stroke="#ffffff" stroke-opacity="0.1"/>
+    <!-- stream beam from phone to window -->
+    <g>
+      <use href="#streamPath" fill="none" stroke="#5ee6d3" stroke-opacity="0.25" stroke-width="2" stroke-dasharray="4 6"/>
+      <circle r="4" fill="#5ee6d3"><animateMotion dur="1.4s" repeatCount="indefinite"><mpath href="#streamPath"/></animateMotion></circle>
+      <circle r="3" fill="#9ff3e7"><animateMotion dur="1.4s" begin="0.47s" repeatCount="indefinite"><mpath href="#streamPath"/></animateMotion></circle>
+      <circle r="3" fill="#5ee6d3"><animateMotion dur="1.4s" begin="0.94s" repeatCount="indefinite"><mpath href="#streamPath"/></animateMotion></circle>
+    </g>
 
-      <g font-size="13" class="mono">
-        <g transform="translate(18 62)">
-          <rect width="320" height="34" rx="9" fill="#ffffff" fill-opacity="0.05"/>
-          <circle cx="18" cy="17" r="4.5" fill="#5fd47a"/>
-          <text x="34" y="21.5" fill="#f4f4f4">storefront-web</text>
-          <rect x="250" y="7" width="58" height="20" rx="6" fill="#5fd47a" fill-opacity="0.16"/>
-          <text x="259" y="21.5" fill="#5fd47a" font-size="12">:5173</text>
-        </g>
-        <g transform="translate(18 104)">
-          <rect width="320" height="34" rx="9" fill="#ffffff" fill-opacity="0.05"/>
-          <circle cx="18" cy="17" r="4.5" fill="#5fd47a"/>
-          <text x="34" y="21.5" fill="#f4f4f4">orders-api</text>
-          <rect x="250" y="7" width="58" height="20" rx="6" fill="#5fd47a" fill-opacity="0.16"/>
-          <text x="259" y="21.5" fill="#5fd47a" font-size="12">:4000</text>
-        </g>
-        <g transform="translate(18 146)">
-          <rect width="320" height="34" rx="9" fill="#ffffff" fill-opacity="0.05"/>
-          <circle cx="18" cy="17" r="4.5" fill="#696969"/>
-          <text x="34" y="21.5" fill="#b5b5b5">payments-service</text>
-          <rect x="246" y="6" width="62" height="22" rx="7" fill="url(#accent)"/>
-          <path d="M258 12 L266 17 L258 22 Z" fill="#ffffff"/>
-          <text x="271" y="21.5" fill="#ffffff" font-size="12" font-family="'Segoe UI', system-ui, sans-serif" font-weight="600">Start</text>
-        </g>
-        <g transform="translate(18 196)" font-size="11.5">
-          <text x="4" y="12" fill="#5fd47a">GET</text><text x="44" y="12" fill="#b5b5b5">/api/products</text><text x="286" y="12" fill="#5fd47a">200</text>
-          <text x="4" y="32" fill="#f8d149">POST</text><text x="44" y="32" fill="#b5b5b5">/api/analytics/events</text><text x="286" y="32" fill="#5fd47a">202</text>
+    <!-- phone -->
+    <g class="float2">
+      <g transform="translate(1080 70)">
+        <rect width="150" height="290" rx="26" fill="#0b0b0b" stroke="#5ee6d3" stroke-opacity="0.55" stroke-width="2"/>
+        <rect x="9" y="10" width="132" height="270" rx="19" fill="url(#screen)"/>
+        <rect x="58" y="16" width="34" height="8" rx="4" fill="#000000"/>
+        <!-- app UI -->
+        <text x="22" y="48" font-size="10" fill="#9ff3e7" font-weight="700">rider-app</text>
+        <rect x="22" y="58" width="106" height="62" rx="10" fill="#ffffff" fill-opacity="0.08"/>
+        <path d="M30 108 C 50 80, 70 100, 90 76 S 118 70, 120 66" fill="none" stroke="#5ee6d3" stroke-width="2.2"/>
+        <circle cx="90" cy="76" r="3.5" fill="#ff7e8b"/>
+        <rect x="22" y="130" width="74" height="8" rx="4" fill="#ffffff" fill-opacity="0.25"/>
+        <rect x="22" y="146" width="98" height="6" rx="3" fill="#ffffff" fill-opacity="0.12"/>
+        <rect x="22" y="160" width="86" height="6" rx="3" fill="#ffffff" fill-opacity="0.12"/>
+        <rect x="22" y="182" width="106" height="30" rx="10" fill="url(#accent)"/>
+        <text x="48" y="201" font-size="11" fill="#ffffff" font-weight="700">Book ride</text>
+        <circle cx="75" cy="197" r="10" fill="#ffffff" fill-opacity="0.85" class="tap"/>
+        <rect x="22" y="222" width="50" height="40" rx="9" fill="#ffffff" fill-opacity="0.07"/>
+        <rect x="78" y="222" width="50" height="40" rx="9" fill="#ffffff" fill-opacity="0.07"/>
+        <rect x="9" y="10" width="132" height="44" fill="url(#beam)" opacity="0.18" class="scan"/>
+      </g>
+      <!-- HUD -->
+      <g transform="translate(1107 372)" class="mono" font-size="11">
+        <rect width="96" height="24" rx="12" fill="#22b8a6" fill-opacity="0.18" stroke="#5ee6d3" stroke-opacity="0.5"/>
+        <circle cx="13" cy="12" r="3.5" fill="#ff7e8b" class="ping"/><circle cx="13" cy="12" r="3.5" fill="#ff7e8b"/>
+        <text x="23" y="16" fill="#9ff3e7">LIVE 60fps</text>
+      </g>
+    </g>
+
+    <!-- agent bubble -->
+    <g class="float" style="animation-delay:-2s">
+      <g transform="translate(790 34)">
+        <rect width="250" height="46" rx="14" fill="#1b1b1b" fill-opacity="0.96" stroke="#ff7e8b" stroke-opacity="0.55"/>
+        <rect x="10" y="11" width="24" height="24" rx="7" fill="url(#accent)"/>
+        <circle cx="18" cy="23" r="2" fill="#ffffff"/><circle cx="26" cy="23" r="2" fill="#ffffff"/>
+        <clipPath id="typeClip">
+          <rect x="44" y="8" width="0" height="30">
+            <animate attributeName="width" values="0;196;196;0" keyTimes="0;0.45;0.85;1" dur="7s" repeatCount="indefinite"/>
+          </rect>
+        </clipPath>
+        <g clip-path="url(#typeClip)">
+          <text x="44" y="28" class="mono" font-size="12" fill="#ffb3bb">tap({ text: "Book ride" })</text>
         </g>
       </g>
     </g>
   </g>
+  <rect x="0.5" y="0.5" width="1279" height="419" rx="27.5" fill="none" stroke="#ffffff" stroke-opacity="0.08"/>
 </svg>

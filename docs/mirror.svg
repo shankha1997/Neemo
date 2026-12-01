@@ -1,0 +1,284 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 580" width="1280" height="580" role="img" aria-labelledby="t d">
+  <title id="t">Device Mirror: an Android phone mirrored live inside Neemo</title>
+  <desc id="d">Animated illustration. A phone screen is streamed into Neemo with a live telemetry readout (frames per second, latency, bitrate, codec). A cursor taps and swipes on the mirrored screen, an APK file is dropped onto it to install, hardware buttons sit in a side rail, and logcat lines scroll underneath.</desc>
+  <defs>
+    <clipPath id="card"><rect width="1280" height="580" rx="28"/></clipPath>
+    <radialGradient id="gTeal" cx="0.75" cy="0.35" r="0.6">
+      <stop offset="0" stop-color="#22b8a6" stop-opacity="0.42"/><stop offset="1" stop-color="#22b8a6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="gPurple" cx="0.05" cy="1" r="0.6">
+      <stop offset="0" stop-color="#6c42c1" stop-opacity="0.5"/><stop offset="1" stop-color="#6c42c1" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="gRed" cx="1" cy="1.05" r="0.45">
+      <stop offset="0" stop-color="#ef4f5f" stop-opacity="0.4"/><stop offset="1" stop-color="#ef4f5f" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f4606f"/><stop offset="1" stop-color="#e23744"/>
+    </linearGradient>
+    <linearGradient id="teal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5ee6d3"/><stop offset="1" stop-color="#1e9e8f"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0" stop-color="#2b1846"/><stop offset="1" stop-color="#0f1a2c"/>
+    </linearGradient>
+    <linearGradient id="head" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#9ff3e7"/>
+    </linearGradient>
+    <clipPath id="phoneScreen"><rect x="0" y="0" width="208" height="420" rx="24"/></clipPath>
+    <clipPath id="logClip"><rect x="0" y="0" width="398" height="78"/></clipPath>
+    <clipPath id="feedClip"><rect x="0" y="0" width="208" height="270"/></clipPath>
+    <pattern id="dots" width="26" height="26" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.1" fill="#ffffff" fill-opacity="0.06"/>
+    </pattern>
+  </defs>
+  <style>
+    text { font-family: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif; }
+    .mono { font-family: 'Cascadia Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace; }
+    .drift { animation: drift 15s ease-in-out infinite alternate; }
+    .ping { animation: ping 2s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+    .rise { animation: rise .8s cubic-bezier(.2,.8,.2,1) both; }
+    .d1 { animation-delay: .1s } .d2 { animation-delay: .25s } .d3 { animation-delay: .4s } .d4 { animation-delay: .55s } .d5 { animation-delay: .7s } .d6 { animation-delay: .85s }
+    .feed { animation: feed 6s cubic-bezier(.6,0,.3,1) infinite; }
+    .logs { animation: logs 8s steps(8) infinite; }
+    .ripple { animation: ripple 3s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+    .ripple2 { animation: ripple 3s ease-out 1.5s infinite; transform-box: fill-box; transform-origin: center; }
+    .apk { animation: apk 6s cubic-bezier(.5,0,.3,1) infinite; }
+    .prog { animation: prog 6s linear infinite; transform-box: fill-box; transform-origin: left center; }
+    .ok { animation: ok 6s linear infinite; }
+    .btnHit { animation: btn 4s ease-in-out infinite; }
+    .b2 { animation-delay: -1s } .b3 { animation-delay: -2s } .b4 { animation-delay: -3s }
+    .eq { animation: eq .9s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center bottom; }
+    .e2 { animation-delay: -.3s } .e3 { animation-delay: -.6s } .e4 { animation-delay: -.15s } .e5 { animation-delay: -.45s }
+    .f1 { animation: f1 3s steps(1) infinite; } .f2 { animation: f2 3s steps(1) infinite; } .f3 { animation: f3 3s steps(1) infinite; }
+    .bars { animation: bars 2.4s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: left center; }
+    @keyframes drift { from { transform: translate(-24px, 8px); } to { transform: translate(24px, -8px); } }
+    @keyframes ping { 0% { transform: scale(1); opacity: .8; } 70%, 100% { transform: scale(2.6); opacity: 0; } }
+    @keyframes rise { from { transform: translateY(16px); } to { transform: none; } }
+    @keyframes feed { 0%, 30% { transform: translateY(0); } 45%, 75% { transform: translateY(-96px); } 90%, 100% { transform: translateY(0); } }
+    @keyframes logs { from { transform: translateY(0); } to { transform: translateY(-160px); } }
+    @keyframes ripple { 0%, 20% { transform: scale(.2); opacity: 0; } 25% { opacity: .9; } 60%, 100% { transform: scale(2.4); opacity: 0; } }
+    @keyframes apk { 0% { transform: translate(0, 0) rotate(-8deg); opacity: 0; } 8% { opacity: 1; } 35% { transform: translate(-150px, 120px) rotate(0deg); opacity: 1; } 42%, 100% { transform: translate(-150px, 120px) scale(.4); opacity: 0; } }
+    @keyframes prog { 0%, 40% { transform: scaleX(0); opacity: 1; } 75% { transform: scaleX(1); opacity: 1; } 76%, 100% { transform: scaleX(1); opacity: 0; } }
+    @keyframes ok { 0%, 75% { opacity: 0; } 78%, 95% { opacity: 1; } 100% { opacity: 0; } }
+    @keyframes btn { 0%, 80%, 100% { fill-opacity: .06; } 85% { fill-opacity: .35; } }
+    @keyframes eq { from { transform: scaleY(.25); } to { transform: scaleY(1); } }
+    @keyframes f1 { 0% { opacity: 1; } 33% { opacity: 0; } }
+    @keyframes f2 { 0% { opacity: 0; } 33% { opacity: 1; } 66% { opacity: 0; } }
+    @keyframes f3 { 0% { opacity: 0; } 66% { opacity: 1; } }
+    @keyframes bars { from { transform: scaleX(.55); } to { transform: scaleX(1); } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+
+  <g clip-path="url(#card)">
+    <rect width="1280" height="580" fill="#101010"/>
+    <g class="drift">
+      <rect x="-60" width="1400" height="580" fill="url(#gTeal)"/>
+      <rect x="-60" width="1400" height="580" fill="url(#gPurple)"/>
+      <rect x="-60" width="1400" height="580" fill="url(#gRed)"/>
+    </g>
+    <rect width="1280" height="580" fill="url(#dots)"/>
+
+    <!-- ================= left: copy ================= -->
+    <g class="rise d1">
+      <rect x="60" y="56" width="168" height="30" rx="15" fill="#22b8a6" fill-opacity="0.18" stroke="#5ee6d3" stroke-opacity="0.5"/>
+      <circle cx="78" cy="71" r="4.5" fill="#ff7e8b" class="ping"/><circle cx="78" cy="71" r="4.5" fill="#ff7e8b"/>
+      <text x="92" y="76" font-size="13" font-weight="700" fill="#9ff3e7" letter-spacing="1.2">DEVICE MIRROR</text>
+    </g>
+    <g class="rise d2">
+      <text x="58" y="138" font-size="42" font-weight="800" fill="url(#head)" letter-spacing="-0.8">Your phone,</text>
+      <text x="58" y="186" font-size="42" font-weight="800" fill="#ffffff" letter-spacing="-0.8">right next to your code.</text>
+      <text x="60" y="222" font-size="16.5" fill="#c4c4c4">Mirror any Android device over USB or Wi-Fi and drive it with</text>
+      <text x="60" y="245" font-size="16.5" fill="#c4c4c4">mouse and keyboard, without leaving Neemo.</text>
+    </g>
+
+    <g font-size="15.5">
+      <g class="rise d3">
+        <rect x="60" y="276" width="34" height="34" rx="10" fill="#5ee6d3" fill-opacity="0.15"/>
+        <path d="M70 300 l6 -14 l6 14 M72 295 h8" stroke="#5ee6d3" stroke-width="2" fill="none" stroke-linecap="round"/>
+        <text x="108" y="292" fill="#ffffff" font-weight="700">H.264 · H.265 · AV1 up to 120 fps</text>
+        <text x="108" y="311" fill="#a8a8a8" font-size="13.5">Hardware decoding in a worker, drawn with WebGL2. Adaptive bitrate on Wi-Fi.</text>
+      </g>
+      <g class="rise d4">
+        <rect x="60" y="330" width="34" height="34" rx="10" fill="#9cc0ff" fill-opacity="0.15"/>
+        <path d="M71 342 l0 14 l4 -4 l3 6 l2 -1 l-3 -6 l5 0 z" fill="#9cc0ff"/>
+        <text x="108" y="346" fill="#ffffff" font-weight="700">Real touch, scroll, keys and clipboard</text>
+        <text x="108" y="365" fill="#a8a8a8" font-size="13.5">Right-click is Back, middle-click is Home. Copy on one side, paste on the other.</text>
+      </g>
+      <g class="rise d5">
+        <rect x="60" y="384" width="34" height="34" rx="10" fill="#f4a266" fill-opacity="0.15"/>
+        <path d="M77 391 v14 m-6 -6 l6 6 l6 -6 M69 411 h16" stroke="#f4a266" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="108" y="400" fill="#ffffff" font-weight="700">Drop an .apk to install it</text>
+        <text x="108" y="419" fill="#a8a8a8" font-size="13.5">Other files land in /sdcard/Download. Pull files back and save screenshots.</text>
+      </g>
+      <g class="rise d6">
+        <rect x="60" y="438" width="34" height="34" rx="10" fill="#b89df0" fill-opacity="0.15"/>
+        <g fill="#b89df0"><rect x="68" y="455" width="3" height="10" rx="1.5" class="eq"/><rect x="73" y="449" width="3" height="16" rx="1.5" class="eq e2"/><rect x="78" y="452" width="3" height="13" rx="1.5" class="eq e3"/><rect x="83" y="447" width="3" height="18" rx="1.5" class="eq e4"/></g>
+        <text x="108" y="454" fill="#ffffff" font-weight="700">Phone audio, logcat and an ADB shell</text>
+        <text x="108" y="473" fill="#a8a8a8" font-size="13.5">Opus audio to your PC, filtered logcat, quick shell commands, pop-out window.</text>
+      </g>
+    </g>
+    <text x="60" y="530" font-size="13" fill="#8a8a8a" class="rise d6">The physical screen stays on while you mirror · Devices tab of any mobile project</text>
+
+    <!-- ================= right: mirror panel ================= -->
+    <g transform="translate(700 40)">
+      <rect width="530" height="500" rx="22" fill="#151515" fill-opacity="0.94" stroke="#ffffff" stroke-opacity="0.12"/>
+      <!-- header -->
+      <rect x="18" y="16" width="20" height="20" rx="6" fill="url(#teal)"/>
+      <rect x="24" y="20" width="8" height="12" rx="2" fill="none" stroke="#0b2b27" stroke-width="1.6"/>
+      <text x="48" y="31" font-size="14" font-weight="700" fill="#f4f4f4">Device Mirror</text>
+      <rect x="152" y="15" width="128" height="22" rx="11" fill="#ffffff" fill-opacity="0.06"/>
+      <circle cx="166" cy="26" r="3.5" fill="#5fd47a"/>
+      <text x="176" y="30.5" font-size="11.5" fill="#cfcfcf">Pixel 8 · Wi-Fi</text>
+      <g class="mono" font-size="11" fill="#9ff3e7">
+        <rect x="394" y="15" width="118" height="22" rx="11" fill="#22b8a6" fill-opacity="0.16" stroke="#5ee6d3" stroke-opacity="0.4"/>
+        <text x="410" y="30.5">H.265 · 16 Mb/s</text>
+      </g>
+      <line x1="0" y1="50" x2="530" y2="50" stroke="#ffffff" stroke-opacity="0.08"/>
+
+      <!-- phone -->
+      <g transform="translate(40 66)">
+        <rect x="-8" y="-8" width="224" height="436" rx="32" fill="#050505" stroke="#5ee6d3" stroke-opacity="0.5" stroke-width="2"/>
+        <g clip-path="url(#phoneScreen)">
+          <rect width="208" height="420" fill="url(#screen)"/>
+          <text x="16" y="24" font-size="11" fill="#e9e9e9" font-weight="600">9:41</text>
+          <g fill="#e9e9e9"><rect x="168" y="15" width="22" height="10" rx="2.5" fill="none" stroke="#e9e9e9" stroke-width="1.3"/><rect x="170" y="17" width="15" height="6" rx="1"/></g>
+          <text x="16" y="56" font-size="17" fill="#ffffff" font-weight="800">Explore</text>
+          <rect x="16" y="66" width="176" height="28" rx="14" fill="#ffffff" fill-opacity="0.09"/>
+          <text x="32" y="84.5" font-size="11" fill="#9a9a9a">Search restaurants…</text>
+          <!-- scrolling feed -->
+          <g transform="translate(0 106)">
+            <g clip-path="url(#feedClip)">
+              <g class="feed">
+                <g transform="translate(16 0)">
+                  <rect width="176" height="84" rx="14" fill="url(#accent)" fill-opacity="0.85"/>
+                  <text x="14" y="30" font-size="14" fill="#ffffff" font-weight="800">50% OFF</text>
+                  <text x="14" y="50" font-size="10.5" fill="#ffe3e6">on your first order</text>
+                  <circle cx="146" cy="58" r="22" fill="#ffffff" fill-opacity="0.18"/>
+                </g>
+                <g transform="translate(16 96)">
+                  <rect width="176" height="80" rx="14" fill="#ffffff" fill-opacity="0.08"/>
+                  <rect x="10" y="10" width="60" height="60" rx="10" fill="#f4a266" fill-opacity="0.6"/>
+                  <rect x="80" y="18" width="80" height="8" rx="4" fill="#ffffff" fill-opacity="0.6"/>
+                  <rect x="80" y="34" width="60" height="6" rx="3" fill="#ffffff" fill-opacity="0.25"/>
+                  <rect x="80" y="50" width="40" height="14" rx="7" fill="#5fd47a" fill-opacity="0.7"/>
+                </g>
+                <g transform="translate(16 188)">
+                  <rect width="176" height="80" rx="14" fill="#ffffff" fill-opacity="0.08"/>
+                  <rect x="10" y="10" width="60" height="60" rx="10" fill="#9cc0ff" fill-opacity="0.6"/>
+                  <rect x="80" y="18" width="70" height="8" rx="4" fill="#ffffff" fill-opacity="0.6"/>
+                  <rect x="80" y="34" width="84" height="6" rx="3" fill="#ffffff" fill-opacity="0.25"/>
+                  <rect x="80" y="50" width="40" height="14" rx="7" fill="#5fd47a" fill-opacity="0.7"/>
+                </g>
+                <g transform="translate(16 280)">
+                  <rect width="176" height="80" rx="14" fill="#ffffff" fill-opacity="0.08"/>
+                  <rect x="10" y="10" width="60" height="60" rx="10" fill="#b89df0" fill-opacity="0.6"/>
+                  <rect x="80" y="18" width="76" height="8" rx="4" fill="#ffffff" fill-opacity="0.6"/>
+                  <rect x="80" y="34" width="54" height="6" rx="3" fill="#ffffff" fill-opacity="0.25"/>
+                </g>
+              </g>
+            </g>
+          </g>
+          <!-- nav bar -->
+          <rect y="384" width="208" height="36" fill="#000000" fill-opacity="0.3"/>
+          <rect x="74" y="400" width="60" height="5" rx="2.5" fill="#ffffff" fill-opacity="0.7"/>
+          <!-- touch ripples -->
+          <circle cx="104" cy="148" r="14" fill="#ffffff" fill-opacity="0.75" class="ripple"/>
+          <circle cx="104" cy="300" r="14" fill="#5ee6d3" fill-opacity="0.75" class="ripple2"/>
+        </g>
+        <!-- swipe cursor -->
+        <g>
+          <path d="M0 0 l0 17 l4.5 -4.5 l3.2 7 l2.6 -1.2 l-3.2 -7 l6.4 0 z" fill="#ffffff" stroke="#000000" stroke-width="1">
+            <animateMotion dur="6s" repeatCount="indefinite" keyPoints="0;0;1;1;0" keyTimes="0;0.3;0.45;0.9;1" calcMode="linear" path="M104 300 L104 150"/>
+          </path>
+        </g>
+      </g>
+
+      <!-- hardware rail -->
+      <g transform="translate(286 66)">
+        <rect width="44" height="300" rx="14" fill="#ffffff" fill-opacity="0.04" stroke="#ffffff" stroke-opacity="0.08"/>
+        <g stroke="#d6d6d6" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="7" y="8" width="30" height="30" rx="9" fill="#ffffff" class="btnHit" stroke="none"/>
+          <path d="M26 16 l-8 7 l8 7"/>
+          <rect x="7" y="46" width="30" height="30" rx="9" fill="#ffffff" class="btnHit b2" stroke="none"/>
+          <circle cx="22" cy="61" r="7"/>
+          <rect x="7" y="84" width="30" height="30" rx="9" fill="#ffffff" class="btnHit b3" stroke="none"/>
+          <rect x="15" y="92" width="14" height="14" rx="2"/>
+          <line x1="12" y1="128" x2="32" y2="128" stroke-opacity="0.2"/>
+          <path d="M16 146 h4 l5 -5 v18 l-5 -5 h-4 z M29 146 a5 5 0 0 1 0 8"/>
+          <path d="M16 180 h4 l5 -5 v18 l-5 -5 h-4 z"/>
+          <rect x="7" y="200" width="30" height="30" rx="9" fill="#ffffff" class="btnHit b4" stroke="none"/>
+          <path d="M15 215 a7 7 0 1 1 3 6 M15 221 v-6 h6"/>
+          <rect x="14" y="244" width="16" height="13" rx="2"/><circle cx="22" cy="250.5" r="3.2"/>
+          <path d="M22 272 v10 m-4 -4 l4 4 l4 -4 M16 288 h12"/>
+        </g>
+      </g>
+
+      <!-- telemetry HUD -->
+      <g transform="translate(350 66)" class="mono">
+        <rect width="162" height="150" rx="14" fill="#000000" fill-opacity="0.35" stroke="#5ee6d3" stroke-opacity="0.35"/>
+        <text x="14" y="24" font-size="10.5" fill="#5ee6d3" letter-spacing="1.2" font-weight="700">TELEMETRY</text>
+        <circle cx="146" cy="20" r="4" fill="#ff7e8b" class="ping"/><circle cx="146" cy="20" r="4" fill="#ff7e8b"/>
+        <text x="14" y="50" font-size="11" fill="#9a9a9a">fps</text>
+        <g font-size="16" fill="#ffffff" font-weight="700">
+          <text x="70" y="51" class="f1">60</text><text x="70" y="51" class="f2">59</text><text x="70" y="51" class="f3">60</text>
+        </g>
+        <text x="14" y="76" font-size="11" fill="#9a9a9a">latency</text>
+        <g font-size="16" fill="#5fd47a" font-weight="700">
+          <text x="70" y="77" class="f1">18 ms</text><text x="70" y="77" class="f2">21 ms</text><text x="70" y="77" class="f3">17 ms</text>
+        </g>
+        <text x="14" y="102" font-size="11" fill="#9a9a9a">bitrate</text>
+        <rect x="70" y="93" width="76" height="8" rx="4" fill="#ffffff" fill-opacity="0.08"/>
+        <rect x="70" y="93" width="76" height="8" rx="4" fill="url(#teal)" class="bars"/>
+        <text x="14" y="128" font-size="11" fill="#9a9a9a">audio</text>
+        <g fill="#b89df0">
+          <rect x="70" y="116" width="5" height="16" rx="2" class="eq"/><rect x="79" y="116" width="5" height="16" rx="2" class="eq e2"/>
+          <rect x="88" y="116" width="5" height="16" rx="2" class="eq e3"/><rect x="97" y="116" width="5" height="16" rx="2" class="eq e4"/>
+          <rect x="106" y="116" width="5" height="16" rx="2" class="eq e5"/><rect x="115" y="116" width="5" height="16" rx="2" class="eq e2"/>
+        </g>
+      </g>
+
+      <!-- APK drop target -->
+      <g transform="translate(350 230)">
+        <rect width="162" height="136" rx="14" fill="none" stroke="#f4a266" stroke-opacity="0.55" stroke-width="1.6" stroke-dasharray="6 5"/>
+        <path d="M81 34 v26 m-10 -10 l10 10 l10 -10" stroke="#f4a266" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="81" y="84" font-size="12.5" fill="#ffc699" font-weight="700" text-anchor="middle">Drop .apk to install</text>
+        <rect x="22" y="100" width="118" height="6" rx="3" fill="#ffffff" fill-opacity="0.08"/>
+        <rect x="22" y="100" width="118" height="6" rx="3" fill="#f4a266" class="prog"/>
+        <g class="ok"><text x="81" y="124" font-size="11.5" fill="#5fd47a" text-anchor="middle" font-weight="700">✓ app-debug.apk installed</text></g>
+      </g>
+      <!-- flying apk file -->
+      <g transform="translate(470 210)">
+        <g class="apk">
+          <path d="M0 0 h26 l10 10 v34 h-36 z" fill="#2a2a2a" stroke="#f4a266" stroke-width="1.6"/>
+          <path d="M26 0 v10 h10" fill="none" stroke="#f4a266" stroke-width="1.6"/>
+          <text x="18" y="34" font-size="9" fill="#ffc699" font-weight="800" text-anchor="middle" class="mono">APK</text>
+        </g>
+      </g>
+
+      <!-- logcat -->
+      <g transform="translate(286 382)">
+        <rect width="226" height="100" rx="12" fill="#000000" fill-opacity="0.4" stroke="#ffffff" stroke-opacity="0.08"/>
+        <text x="12" y="18" font-size="10" fill="#9a9a9a" font-weight="700" letter-spacing="1.2">LOGCAT</text>
+        <g transform="translate(12 26)">
+          <g clip-path="url(#logClip)">
+            <g class="logs mono" font-size="10">
+              <text y="12" fill="#5fd47a">I ReactNative: Running "rider"</text>
+              <text y="32" fill="#9cc0ff">D OkHttp: GET /api/rides 200</text>
+              <text y="52" fill="#f8d149">W Choreographer: skipped 2</text>
+              <text y="72" fill="#5fd47a">I ActivityManager: resumed</text>
+              <text y="92" fill="#ff7e8b">E Rider: retry booking 1/3</text>
+              <text y="112" fill="#9cc0ff">D OkHttp: POST /api/book 201</text>
+              <text y="132" fill="#5fd47a">I Rider: ride confirmed</text>
+              <text y="152" fill="#9cc0ff">D Metro: bundle reloaded</text>
+              <text y="172" fill="#5fd47a">I ReactNative: Running "rider"</text>
+              <text y="192" fill="#9cc0ff">D OkHttp: GET /api/rides 200</text>
+              <text y="212" fill="#f8d149">W Choreographer: skipped 2</text>
+              <text y="232" fill="#5fd47a">I ActivityManager: resumed</text>
+            </g>
+          </g>
+        </g>
+      </g>
+    </g>
+  </g>
+  <rect x="0.5" y="0.5" width="1279" height="579" rx="27.5" fill="none" stroke="#ffffff" stroke-opacity="0.08"/>
+</svg>

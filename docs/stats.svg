@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 150" width="1280" height="150" role="img" aria-labelledby="t d">
+  <title id="t">Neemo in numbers</title>
+  <desc id="d">Four figures: 15 or more frameworks detected, mirroring at up to 120 frames per second, 29 MCP tools for AI agents, and zero accounts or telemetry.</desc>
+  <defs>
+    <linearGradient id="sweep" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="c1"><rect x="0" y="0" width="296" height="150" rx="20"/></clipPath>
+  </defs>
+  <style>
+    text { font-family: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif; }
+    .big { font-size: 46px; font-weight: 800; letter-spacing: -1px; }
+    .cap { font-size: 14px; fill: #b5b5b5; }
+    .shine { animation: shine 5s ease-in-out infinite; }
+    .s2 { animation-delay: 1.25s } .s3 { animation-delay: 2.5s } .s4 { animation-delay: 3.75s }
+    .grow { animation: grow 5s ease-in-out infinite; transform-box: fill-box; transform-origin: left center; }
+    @keyframes shine { 0% { transform: translateX(-200px); } 30%, 100% { transform: translateX(420px); } }
+    @keyframes grow { 0%, 100% { transform: scaleX(.3); } 50% { transform: scaleX(1); } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+
+  <g transform="translate(0 0)">
+    <rect width="296" height="150" rx="20" fill="#141414"/>
+    <rect width="296" height="150" rx="20" fill="#5fd47a" fill-opacity="0.08" stroke="#5fd47a" stroke-opacity="0.4"/>
+    <g clip-path="url(#c1)"><rect x="0" y="0" width="120" height="150" fill="url(#sweep)" opacity="0.08" class="shine"/></g>
+    <text x="28" y="72" class="big" fill="#a3f0b5">15+</text>
+    <text x="28" y="102" class="cap">frameworks detected and run</text>
+    <rect x="28" y="118" width="120" height="4" rx="2" fill="#5fd47a" class="grow"/>
+  </g>
+  <g transform="translate(328 0)">
+    <rect width="296" height="150" rx="20" fill="#141414"/>
+    <rect width="296" height="150" rx="20" fill="#22b8a6" fill-opacity="0.1" stroke="#5ee6d3" stroke-opacity="0.45"/>
+    <g clip-path="url(#c1)"><rect x="0" y="0" width="120" height="150" fill="url(#sweep)" opacity="0.08" class="shine s2"/></g>
+    <text x="28" y="72" class="big" fill="#9ff3e7">120<tspan font-size="24" dx="6">fps</tspan></text>
+    <text x="28" y="102" class="cap">Android mirroring, H.264 to AV1</text>
+    <rect x="28" y="118" width="120" height="4" rx="2" fill="#5ee6d3" class="grow" style="animation-delay:1.25s"/>
+  </g>
+  <g transform="translate(656 0)">
+    <rect width="296" height="150" rx="20" fill="#141414"/>
+    <rect width="296" height="150" rx="20" fill="#ef4f5f" fill-opacity="0.1" stroke="#ff7e8b" stroke-opacity="0.45"/>
+    <g clip-path="url(#c1)"><rect x="0" y="0" width="120" height="150" fill="url(#sweep)" opacity="0.08" class="shine s3"/></g>
+    <text x="28" y="72" class="big" fill="#ffb3bb">29</text>
+    <text x="28" y="102" class="cap">MCP tools for your AI agent</text>
+    <rect x="28" y="118" width="120" height="4" rx="2" fill="#ff7e8b" class="grow" style="animation-delay:2.5s"/>
+  </g>
+  <g transform="translate(984 0)">
+    <rect width="296" height="150" rx="20" fill="#141414"/>
+    <rect width="296" height="150" rx="20" fill="#b89df0" fill-opacity="0.1" stroke="#b89df0" stroke-opacity="0.45"/>
+    <g clip-path="url(#c1)"><rect x="0" y="0" width="120" height="150" fill="url(#sweep)" opacity="0.08" class="shine s4"/></g>
+    <text x="28" y="72" class="big" fill="#d3c2ff">0</text>
+    <text x="28" y="102" class="cap">accounts, ads or telemetry</text>
+    <rect x="28" y="118" width="120" height="4" rx="2" fill="#b89df0" class="grow" style="animation-delay:3.75s"/>
+  </g>
+</svg>

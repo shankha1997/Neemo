@@ -1,57 +1,142 @@
 <div align="center">
 
-<img src="neemo.png" width="112" alt="Neemo logo: a smiling husky">
+<img src="neemo.png" width="120" alt="Neemo logo: a smiling husky">
 
 # Neemo
 
-**A desktop control centre for every dev project on your machine.**<br>
-Find them, start them, sort out their ports, share them, and debug them in a built-in browser.
+### Every dev server. Every device. Every agent. One window.
 
-<img src="docs/banner.svg" alt="Every dev server on your machine. One window. One click. Run projects, route ports, share links, inspect requests." width="100%">
+Neemo finds every dev project on your machine, starts it on the right port, shares it,
+debugs it in a built-in Chromium, **mirrors your Android phone live**, and lets
+**AI coding agents drive all of it** through a built-in MCP server.
 
 <br>
 
-[![CI](https://img.shields.io/github/actions/workflow/status/shankha1997/Neemo/ci.yml?branch=main&style=flat-square&label=CI&logo=githubactions&logoColor=white)](https://github.com/shankha1997/Neemo/actions/workflows/ci.yml)
-![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078D4?style=flat-square)
+<img src="docs/banner.svg" alt="Every dev server. Every device. Every agent. Run, route, share, inspect, mirror and automate." width="100%">
+
+<br><br>
+
+[![CI](https://img.shields.io/github/actions/workflow/status/shankha1997/Neemo/ci.yml?branch=main&style=for-the-badge&label=CI&logo=githubactions&logoColor=white)](https://github.com/shankha1997/Neemo/actions/workflows/ci.yml)
+![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=for-the-badge&logo=windows&logoColor=white)
+![MCP](https://img.shields.io/badge/MCP-29%20tools-E23744?style=for-the-badge&logo=modelcontextprotocol&logoColor=white)
+![Android](https://img.shields.io/badge/Android-mirror%20%40%20120fps-22B8A6?style=for-the-badge&logo=android&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/license-MIT-6C42C1?style=for-the-badge)](LICENSE)
+
 ![Electron](https://img.shields.io/badge/Electron-33-47848F?style=flat-square&logo=electron&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Vite](https://img.shields.io/badge/Vite-6-646CFF?style=flat-square&logo=vite&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-Vitest-6E9F18?style=flat-square&logo=vitest&logoColor=white)
-[![License: MIT](https://img.shields.io/badge/license-MIT-E23744?style=flat-square)](LICENSE)
+![Vitest](https://img.shields.io/badge/tests-Vitest-6E9F18?style=flat-square&logo=vitest&logoColor=white)
+![WebGL2](https://img.shields.io/badge/WebGL2-WebCodecs-990000?style=flat-square&logo=webgl&logoColor=white)
 
-[Features](#-features) · [Screenshots](#-a-quick-tour) · [Getting started](#-getting-started) · [Building installers](#-building-installers) · [How it works](#-how-it-works)
+**[✨ What's new](#-whats-new)** ·
+**[🧰 Features](#-features)** ·
+**[📸 Tour](#-a-quick-tour)** ·
+**[🤖 Connect an AI agent](#-connect-your-ai-agent)** ·
+**[🚀 Get started](#-getting-started)** ·
+**[🏗️ How it works](#%EF%B8%8F-how-it-works)**
 
 <br>
+
+<img src="docs/stats.svg" alt="15+ frameworks detected and run · 120 fps Android mirroring · 29 MCP tools · 0 accounts, ads or telemetry" width="100%">
+
+<br><br>
 
 <img src="docs/screenshots/overview.png" alt="Neemo's Overview screen: nine projects found, three dev servers running, with their ports and uptime" width="100%">
 
 </div>
 
 <br>
+<img src="docs/divider.svg" width="100%" alt="">
+<br>
+
+## ✨ What's new
+
+Two big additions turn Neemo from a project launcher into a full cockpit for web **and**
+mobile work, for you and for your AI agent.
+
+<br>
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### 📱 Device Mirror
+
+See and control any Android phone, tablet or emulator **inside Neemo**, right beside the
+project's terminal and logs. Over USB or Wi-Fi, with sound.
+
+- **H.264, H.265 or AV1**, up to **120 fps**, decoded in a worker and drawn with WebGL2
+- **Adaptive bitrate** that steps down on a shaky Wi-Fi link and back up when it recovers
+- **Mouse, wheel, keyboard and clipboard** go straight to the phone; right-click is
+  Back, middle-click is Home
+- **Drop an `.apk`** to install it; any other file lands in `/sdcard/Download`
+- Hardware rail: back, home, recents, volume, wake, rotate, notification shade,
+  screenshot, pull a file
+- **Phone audio** on your PC (Opus), **logcat** with level filters, a quick **ADB shell**
+- Live **telemetry HUD** (fps, latency, bitrate) and a **pop-out window**
+- The physical screen stays on while you mirror
+
+</td>
+<td width="50%" valign="top">
+
+### 🤖 MCP server for AI agents
+
+Neemo runs a **Model Context Protocol** server on `127.0.0.1`. Point Claude Code,
+Cursor, VS Code Copilot or Google Antigravity at it and your agent can run your stack
+and test on a real phone.
+
+- **29 tools**: start, stop and restart projects, read output, network requests and
+  console errors, forward ports, run on device
+- **Android tools**: screenshot, UI tree, tap, swipe, scroll, type, keys, deep links,
+  install and launch apps, wait for an element, logcat
+- **Kill switch** pauses every agent at once
+- **Sensitive screen gate**: payment, OTP, banking and settings screens need your
+  click to approve
+- **Step recorder**: export what the agent did as JSON or a replayable TypeScript script
+- **Live activity feed** of every tool call, its arguments, result and timing
+- One-click config for each tool, plus a stdio bridge for stdio-only clients
+
+</td>
+</tr>
+</table>
+
+<br>
+
+<img src="docs/mirror.svg" alt="Device Mirror: a phone streamed live into Neemo with a telemetry readout, hardware buttons, an APK being dropped to install, and logcat scrolling underneath" width="100%">
+
+<br><br>
+
+<img src="docs/mcp.svg" alt="AI coding tools call Neemo's MCP server, which checks each call in a safety layer and runs it through 15 workspace tools and 14 Android tools" width="100%">
+
+<br>
+<img src="docs/divider.svg" width="100%" alt="">
+<br>
 
 ## 💡 Why Neemo
 
 A normal day of full-stack work means a terminal tab per service, a guess at which port
-each one landed on, a browser with DevTools open, and a hunt through `netstat` when
-something refuses to start. Neemo puts all of that in one window:
+each one landed on, a browser with DevTools open, a phone on a cable with a separate
+mirroring tool, and a hunt through `netstat` when something refuses to start. Neemo puts
+all of that in one window:
 
-- Point it at the folder where your code lives. It finds every project and works out the
-  framework, the start command and the port.
-- Press **Start**. You get live output, a status that only turns green when the port
-  actually answers, and a clear choice when the port is already taken.
-- Frontends open in the **Neemo browser**, a Chromium window per project with real Chrome
-  DevTools docked beside the page. Every request the page makes is recorded exactly as it
-  was sent.
-- Need to test on a phone or show a teammate? Share the server on your Wi-Fi or through a
-  public HTTPS link in two clicks.
+| | |
+|---|---|
+| 🔎 **Point it at your code** | It finds every project and works out the framework, the start command and the port. |
+| ▶️ **Press Start** | Live output, a status that only turns green when the port actually answers, and a clear choice when the port is taken. |
+| 🧭 **Debug in the Neemo browser** | A Chromium window per project with the real Chrome DevTools docked beside the page. Every request is recorded exactly as it was sent. |
+| 📱 **Mirror the phone** | The Android build runs on a real device whose screen sits next to its logs, controlled with your mouse and keyboard. |
+| 🤖 **Hand it to your agent** | Your AI tool can start the server, read the errors, tap through the app on the phone and tell you what broke. |
+| 🌐 **Share it** | On your Wi-Fi or through a public HTTPS link in two clicks. |
 
 No account is needed and nothing is collected. Neemo only uses the internet when you ask
 for a public link.
 
 <br>
+<img src="docs/divider.svg" width="100%" alt="">
+<br>
 
-## ✨ Features
+## 🧰 Features
 
 <table>
 <tr>
@@ -122,6 +207,27 @@ for a public link.
 <tr>
 <td valign="top">
 
+### 📱 Android devices <sup>+ Mirror</sup>
+- Lists phones, tablets and emulators through `adb`; start an emulator from the app
+- Wireless debugging: pair by QR code or pairing code, connect by address, or switch a USB device to Wi-Fi
+- **Run on device** for React Native, Expo and Ionic / Capacitor
+- Reload, dev menu and React Native DevTools from the project header; inspect WebViews on the device
+- **Mirror** any ready device in the right pane of the Devices tab, or pop it out
+
+</td>
+<td valign="top">
+
+### 🤖 AI agents <sup>new</sup>
+- A built-in MCP server (Streamable HTTP + SSE), on by default, bound to `127.0.0.1` only
+- Optional bearer token, `Origin` checks against DNS rebinding, JSON-schema checked arguments
+- An **AI Agents** page: server status, tool catalogue, live call feed, kill switch, sensitive screen gate, step recorder
+- **Connect AI Tool** shows ready-to-copy config for Claude Code, Cursor, VS Code and Antigravity
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
 ### 🖥️ Output and console in one place
 - A terminal per project with clean, searchable output and an errors filter
 - An **Output** view that follows every running project at once
@@ -131,35 +237,19 @@ for a public link.
 </td>
 <td valign="top">
 
-### 📱 Android devices for mobile projects
-- Lists phones, tablets and emulators through `adb`; start an emulator from the app
-- Wireless debugging: pair by QR code or pairing code, connect by address, or switch a USB device to Wi-Fi
-- **Run on device** for React Native, Expo and Ionic / Capacitor
-- Reload, dev menu and React Native DevTools from the project header; inspect WebViews on the device
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-### ⌨️ Fast to drive
+### ⌨️ Fast to drive, pleasant to look at
 - Command palette (<kbd>Ctrl</kbd> <kbd>K</kbd>): type a project name to start, stop, open or inspect it
-- Per-project settings: preferred and fallback ports, a custom command with a `{port}` placeholder, environment variables, the script to run
+- Per-project settings: ports, a custom command with a `{port}` placeholder, environment variables, the script to run
 - Optional **Start with Windows**
-
-</td>
-<td valign="top">
-
-### 🎨 Pleasant to look at
-- Dark and light themes that switch live across every window
-- Custom title bar and window controls, bundled fonts, no flash on startup
+- Dark and light themes that switch live across every window, colours from Zomato's Sushi design system
 - Motion that stops when there is nothing to show, so an idle Neemo costs almost nothing
-- Colours from Zomato's Sushi design system
 
 </td>
 </tr>
 </table>
 
+<br>
+<img src="docs/divider.svg" width="100%" alt="">
 <br>
 
 ## 📸 A quick tour
@@ -187,6 +277,99 @@ for a public link.
 <div align="center"><sub><b>Share this app.</b> Local network, a public HTTPS link, or a second local port.</sub></div>
 
 <br>
+<img src="docs/divider.svg" width="100%" alt="">
+<br>
+
+## 🤖 Connect your AI agent
+
+The MCP server starts with Neemo and listens on **`http://127.0.0.1:3848/mcp`**. The
+port, an optional bearer token and an on/off switch are in **Settings › AI Tools & MCP Server**.
+The easiest route is the **Connect AI Tool** button on the **AI Agents** page, which shows
+the exact config for each tool with your port and token filled in. By hand:
+
+<details open>
+<summary><b>Claude Code</b></summary>
+
+```powershell
+claude mcp add --transport http neemo http://127.0.0.1:3848/mcp
+```
+
+With a token, add `--header "Authorization: Bearer <token>"`.
+</details>
+
+<details>
+<summary><b>Cursor · VS Code Copilot · Google Antigravity</b> (Streamable HTTP)</summary>
+
+Paste into `~/.cursor/mcp.json`, `.mcp.json` (VS Code) or
+`~/.gemini/config/mcp_config.json` (Antigravity):
+
+```json
+{
+  "mcpServers": {
+    "neemo": { "url": "http://127.0.0.1:3848/mcp" }
+  }
+}
+```
+
+The legacy VS Code file `.vscode/mcp.json` uses `"servers"` with `"type": "http"`
+instead of `"mcpServers"`.
+</details>
+
+<details>
+<summary><b>Clients that only speak stdio</b></summary>
+
+Use the zero-dependency bridge that ships in `bin/` (and in `resources/bin` of an
+installed Neemo):
+
+```json
+{
+  "mcpServers": {
+    "neemo": {
+      "command": "node",
+      "args": ["<path to>/bin/neemo-mcp-bridge.mjs", "--url", "http://127.0.0.1:3848/mcp"],
+      "env": { "NEEMO_MCP_TOKEN": "<token, if you set one>" }
+    }
+  }
+}
+```
+</details>
+
+<details>
+<summary><b>All 29 tools</b></summary>
+
+| Workspace (15) | What it does |
+|---|---|
+| `list_projects`, `get_project` | Every project with framework, status, port, URL and path |
+| `start_project`, `stop_project`, `restart_project` | Control a dev server |
+| `get_project_logs` | Recent dev-server output |
+| `get_network_requests`, `get_network_request_details` | Requests captured in the Neemo browser, with headers and bodies |
+| `get_console_logs` | The page's console messages and uncaught exceptions |
+| `open_project_browser` | Open or focus the Neemo browser for a project |
+| `list_port_forwards`, `start_port_forward`, `stop_port_forward` | Localhost, LAN and public links |
+| `run_on_device`, `mobile_dev_action` | Build onto a phone; reload, dev menu, DevTools, inspect WebView |
+
+| Android (14) | What it does |
+|---|---|
+| `list_devices`, `get_device_state` | Devices, foreground app, orientation, battery |
+| `get_screenshot`, `get_ui_tree` | See the screen as an image or as UI elements |
+| `tap`, `long_press`, `swipe`, `scroll` | Touch by element (text, resource id, description) or by coordinates |
+| `type_text`, `press_key` | Type into a field, send Android key codes |
+| `open_url`, `manage_app` | Deep links; launch, force-stop, clear data, install APK, list packages |
+| `wait_for_element`, `read_logs` | Wait for the UI to settle; filtered logcat |
+</details>
+
+> [!TIP]
+> Try a prompt like *"Start the storefront project, open it on my Pixel, log in with the
+> test account and tell me which network request fails."*
+
+> [!IMPORTANT]
+> Agents can only act while Neemo is open, and only from this PC. **Pause All Agents**
+> stops every call at once. Taps and typing on payment, OTP, banking, WhatsApp and
+> Settings screens wait for you to press **Allow** (30 s, then the call is refused).
+
+<br>
+<img src="docs/divider.svg" width="100%" alt="">
+<br>
 
 ## 🧩 Supported stacks
 
@@ -197,7 +380,7 @@ for a public link.
 | ▲ | **Next.js** | 3000 | `npm run dev -- -p <port>` |
 | ⚛️ | **React** (Create React App) | 3000 | `npm run start` with `PORT` set |
 | 💚 | **Vue** (Vue CLI) | 8080 | package script with `--port` |
-| 📱 | **Ionic**, **React Native** | 8100, 8081 | package script; devices through `adb` |
+| 📱 | **Ionic**, **React Native** | 8100, 8081 | package script; devices through `adb`, Device Mirror |
 | 🟢 | **Node.js**, **Express**, **NestJS** | 3000 | package script with `PORT` and `--port` |
 | 🟣 | **.NET** (ASP.NET Core) | from `launchSettings.json` | `dotnet run --urls=http://localhost:<port>` |
 | 🐍 | **Django**, **Flask**, **FastAPI** | 8000, 5000, 8000 | `manage.py runserver`, `flask run`, `uvicorn` |
@@ -208,6 +391,8 @@ Package managers: npm, pnpm, yarn and bun are picked from the lock file. The scr
 and command can be changed per project in its **Settings** tab.
 
 <br>
+<img src="docs/divider.svg" width="100%" alt="">
+<br>
 
 ## 🚀 Getting started
 
@@ -216,7 +401,8 @@ and command can be changed per project in its **Settings** tab.
 - Windows 10 or 11 (Neemo uses `netstat`, `taskkill` and PowerShell)
 - [Node.js](https://nodejs.org/) 20 or newer
 - The toolchains of the projects you want to run (Node, .NET SDK, Python, a JDK…)
-- Optional: the Android SDK platform tools (`adb`) for mobile projects
+- For phones and Device Mirror: the Android SDK platform tools (`adb`) and USB or
+  wireless debugging switched on in the phone's developer options
 
 ### Run from source
 
@@ -238,6 +424,15 @@ npm run dev
 
 `npm run dev` starts Vite on port 51234 and opens Neemo in Electron with hot reload. On
 first launch, choose the folder that holds your projects.
+
+### Mirror a phone
+
+1. Plug the phone in (or pair it over Wi-Fi from the **Devices** tab of a mobile project).
+2. Press **Mirror** on the device row. The stream opens in the right pane.
+3. Pick resolution, codec, fps, bitrate and audio from the quality menu.
+
+The on-device mirroring server (`bin/devicemirror-server.jar`) is part of the repository
+and is pushed to the phone over `adb` when mirroring starts.
 
 ### Public links (optional)
 
@@ -265,6 +460,8 @@ Everything else works without it. See [bin/README.md](bin/README.md) for the man
 | `npm run build:unpacked` | Build an unpacked app folder for quick testing |
 
 <br>
+<img src="docs/divider.svg" width="100%" alt="">
+<br>
 
 ## 📦 Building installers
 
@@ -278,14 +475,16 @@ Installers are written to `release/Neemo/`. The electron-builder configuration i
 
 - Builds are **not code-signed**, so Windows SmartScreen will warn the first time an
   installer runs.
-- To ship public links in an installer, put `code-tunnel.exe` in `bin/` before building
-  (see above). The folder is copied to `resources/bin`.
+- `bin/` is copied to `resources/bin`: the mirroring server, the MCP stdio bridge and,
+  if you put it there, `code-tunnel.exe` for public links.
 - Regenerate the icon and installer artwork from `neemo.png` with
   `powershell -ExecutionPolicy Bypass -File tools\generate-installer-assets.ps1`.
 
 <br>
+<img src="docs/divider.svg" width="100%" alt="">
+<br>
 
-## ⌨️ Keyboard shortcuts
+## ⌨️ Keyboard and mouse
 
 | Keys | Action |
 |---|---|
@@ -300,14 +499,24 @@ Installers are written to `release/Neemo/`. The electron-builder configuration i
 | <kbd>Ctrl</kbd> <kbd>J</kbd> | Downloads |
 | <kbd>Ctrl</kbd> <kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd> | Zoom in / out / reset |
 
+| On the mirrored screen | Action |
+|---|---|
+| Click, drag | Tap, swipe |
+| Wheel | Scroll |
+| Right-click | Back |
+| Middle-click | Home |
+| Typing, <kbd>Ctrl</kbd> <kbd>V</kbd> | Keys and text go to the phone; the clipboard syncs both ways |
+
+<br>
+<img src="docs/divider.svg" width="100%" alt="">
 <br>
 
 ## 🏗️ How it works
 
-<img src="docs/architecture.svg" alt="Architecture: the app window and the Neemo browser window talk to the Electron main process, which runs the services that manage dev servers, ports, sharing, devices and network capture" width="100%">
+<img src="docs/architecture.svg" alt="Architecture: the app window, the Neemo browser and AI coding tools talk to the Electron main process, which runs the services that manage dev servers, ports, sharing, devices, mirroring, MCP and network capture" width="100%">
 
-Neemo is an Electron app with two kinds of window. Both are plain React, and all the real
-work happens in the main process:
+Neemo is an Electron app. Its windows are plain React, and all the real work happens in
+the main process:
 
 - **Renderer windows** never touch Node. They call a small API exposed by the preload
   scripts (`contextIsolation` on, `nodeIntegration` off).
@@ -315,6 +524,13 @@ work happens in the main process:
   partition per project and no access to Neemo at all.
 - **Network capture** attaches Chromium's debugger to that page and replays the DevTools
   Protocol stream into request records, so what you see is what was on the wire.
+- **Device Mirror** pushes a small server to the phone over `adb`, then reads video, audio
+  and control sockets through an `adb` tunnel. Frames reach the window as binary packets
+  over a `MessagePort` (no Base64), are decoded with WebCodecs in a worker and drawn on an
+  `OffscreenCanvas` with WebGL2.
+- **The MCP server** is a plain Node `http` server on `127.0.0.1` speaking Streamable
+  HTTP and SSE. Every call is validated against the tool's JSON schema, passed through the
+  safety policy, logged in the activity feed and, when recording, saved as a step.
 - **High-volume data** (logs, requests, console lines) is pushed in batches and kept in
   external stores, so the UI does not re-render per line.
 
@@ -341,26 +557,56 @@ flowchart LR
     class C,E,H act
 ```
 
+### What happens when an agent taps
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant A as AI agent
+    participant M as Neemo MCP
+    participant S as Safety policy
+    participant Y as You
+    participant P as Phone
+    A->>M: tools/call tap { text: "Pay" }
+    M->>M: validate against the JSON schema
+    M->>S: kill switch? sensitive screen?
+    alt sensitive app or text on screen
+        S->>Y: Approve AI action?
+        Y-->>S: Allow
+    end
+    S->>P: touch down / up through the mirror control socket
+    P-->>M: done
+    M-->>A: result + timing (also in the live feed)
+```
+
 ### Project layout
 
 ```text
 src/
-  shared/      Types, IPC channel names, constants, "Copy as" generators
-  main/        Electron main process
-    services/  Discovery, framework detection, processes, ports, forwarding,
-               Neemo browser, CDP recorder, devices, downloads, storage
-    adapters/  Start command per framework
-  preload/     The APIs exposed to each window
-  renderer/    The app window (React, plain CSS design system)
-  simulator/   The Neemo browser window (toolbar, page, DevTools pane)
-test/          Vitest unit tests
-build/         Installer pages and artwork
-tools/         Build helpers
+  shared/        Types, IPC channel names, constants, "Copy as" generators
+    mirror/      Video/audio demuxers, wire frame codec, coordinate mapping
+  main/          Electron main process
+    services/    Discovery, framework detection, processes, ports, forwarding,
+                 Neemo browser, CDP recorder, devices, downloads, storage
+      mirror/    Mirror sessions, adb socket tunnel, adaptive bitrate, safety policy
+      mcp/       MCP server: HTTP/SSE transport, protocol, tool registry, IDE configs
+    adapters/    Start command per framework
+  preload/       The APIs exposed to each window
+  renderer/      The app window (React, plain CSS design system)
+    components/mcp/                AI agents page, connect and approval dialogs
+    components/workspace/mirror/   Mirror panel, hardware rail, decode worker, WebGL2
+  simulator/     The Neemo browser window (toolbar, page, DevTools pane)
+bin/             Mirroring server, MCP stdio bridge, (code-tunnel.exe)
+test/            Vitest unit tests
+build/           Installer pages and artwork
+tools/           Build helpers
 ```
 
 [CLAUDE.md](CLAUDE.md) is the detailed map of the codebase: what each service does and
 the reasons behind the less obvious decisions.
 
+<br>
+<img src="docs/divider.svg" width="100%" alt="">
 <br>
 
 ## 🧪 Tests
@@ -372,16 +618,21 @@ npm test
 The suite runs in Node with Vitest and covers project discovery, framework detection,
 port and process management, forwarding, the CDP recorder (by replaying recorded event
 sequences), the network and log stores, "Copy as" generators, tunnel and `adb` output
-parsing, and more. Two tests bind fixed ports (49300 and 49310).
+parsing, the mirror stream (demuxing and the wire frame codec), the MCP server (protocol,
+schema checks, tools and safety policy) and more. Two tests bind fixed ports (49300 and
+49310).
 
 <br>
 
-## 🔒 Privacy and data
+## 🔒 Privacy and safety
 
 - Settings and the project list are stored locally in
   `%APPDATA%\Neemo\ProjectHub\projecthub-state.json`.
-- Captured requests, console lines and dev-server output are kept in memory only and are
-  gone when Neemo closes.
+- Captured requests, console lines, dev-server output and mirror frames are kept in memory
+  only and are gone when Neemo closes.
+- The MCP server binds to `127.0.0.1` only, rejects requests from other origins, and can
+  require a bearer token. Nothing outside your PC can reach it.
+- Mirroring runs over `adb` between your PC and your phone; no video leaves your machine.
 - Neemo contacts the internet only for public links: GitHub (sign-in) and the dev tunnel
   service. The sign-in token is kept in the Windows credential store by the tunnel CLI.
 
@@ -401,12 +652,18 @@ would start with `src/main/services/port-manager.ts` and `process-manager.ts`.
 - [DM Sans](https://fonts.google.com/specimen/DM+Sans) by Colophon Foundry, under the SIL Open Font License
 - Icons by [Lucide](https://lucide.dev/)
 - Public links run on the Visual Studio Code dev tunnel CLI by Microsoft
+- AI agent support speaks the open [Model Context Protocol](https://modelcontextprotocol.io/)
 - Built with [Electron](https://www.electronjs.org/), [React](https://react.dev/), [Vite](https://vite.dev/) and [Vitest](https://vitest.dev/)
 
-Neemo is an independent project and is not affiliated with Zomato or Microsoft.
+Neemo is an independent project and is not affiliated with Zomato, Microsoft, Anthropic,
+Google, Cursor or GitHub.
 
 <br>
 
-## 📄 License
+<div align="center">
 
-[MIT](LICENSE)
+<img src="docs/divider.svg" width="100%" alt="">
+
+**[MIT](LICENSE)** · Made for developers who have too many terminals open
+
+</div>
