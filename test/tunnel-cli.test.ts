@@ -8,6 +8,7 @@ import {
   parseTunnelError,
   parseUserShow,
   publicUrlFor,
+  redactTunnelSecrets,
   tunnelExeCandidates
 } from '../src/main/services/tunnel-cli';
 
@@ -38,9 +39,15 @@ describe('tunnel-cli', () => {
     expect(parseUserShow('not logged in\n')).toEqual({ signedIn: false });
   });
 
-  it('keeps only real failures from error lines', () => {
+  it('keeps only real failures from error lines and redacts GitHub tokens', () => {
     expect(parseTunnelError('error: the device code expired')).toBe('the device code expired');
     expect(parseTunnelError('[trace] error_count=0')).toBeNull();
+    const leaked = parseTunnelError('error: failed to connect with token=ghp_1234567890abcdef1234 and Bearer tok_abcdefgh');
+    expect(leaked).not.toBeNull();
+    expect(leaked).not.toContain('ghp_1234567890abcdef1234');
+    expect(leaked).not.toContain('tok_abcdefgh');
+    expect(leaked).toContain('[REDACTED]');
+    expect(redactTunnelSecrets('github_pat_abcdef1234567890')).toBe('[REDACTED]');
   });
 
   it('uses only Neemo’s bundled copy of the CLI', () => {

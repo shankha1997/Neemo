@@ -53,6 +53,7 @@ const READ_ONLY_TOOL_NAMES = new Set([
   'get_network_request_details',
   'get_console_logs',
   'list_port_forwards',
+  'get_tunnel_status',
   'list_webviews',
   'webview_query',
   'webview_ancestors',

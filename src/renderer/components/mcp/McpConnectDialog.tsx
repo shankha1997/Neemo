@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Bot, Check, Copy, KeyRound, Plug, RefreshCw, X } from 'lucide-react';
-import type { SupportedIdeClient } from '../../../shared/mirror-types';
+import { Bot, Check, Copy, FolderDown, Info, KeyRound, Plug, RefreshCw, X } from 'lucide-react';
+import type { CursorGlobalInstallResult, SupportedIdeClient } from '../../../shared/mirror-types';
 import { useHubActions, useProjectHub } from '../../context/ProjectHubContext';
-import { setConnectModalOpen, updateMcpConfig, useMcpState } from '../../store/mcp';
+import { installCursorGlobalConfig, setConnectModalOpen, updateMcpConfig, useMcpState } from '../../store/mcp';
 import { Badge, Button, IconButton, Segmented } from '../ui';
 
 type TransportMode = 'http' | 'stdio';
@@ -19,17 +19,26 @@ export const McpConnectDialog: React.FC = () => {
   const [tokenInput, setTokenInput] = useState('');
   const [saving, setSaving] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [installingCursor, setInstallingCursor] = useState(false);
+  const [cursorInstallResult, setCursorInstallResult] = useState<CursorGlobalInstallResult | null>(null);
 
   useEffect(() => {
     if (!mcp.connectModalOpen) return;
     setPortInput(String(mcp.status?.port ?? settings?.mcpPort ?? 3848));
     setTokenInput(settings?.mcpBearerToken ?? '');
+    setCursorInstallResult(null);
   }, [mcp.connectModalOpen, mcp.status?.port, settings?.mcpPort, settings?.mcpBearerToken]);
 
   if (!mcp.connectModalOpen) return null;
 
   const status = mcp.status;
   const spec = status?.configs.find(c => c.id === selectedIde) ?? status?.configs[0];
+  const workspacePath =
+    selectedIde === 'cursor'
+      ? undefined
+      : selectedIde === 'vscode' && vscodeLegacy && spec?.legacyWorkspacePath
+        ? spec.legacyWorkspacePath
+        : spec?.workspacePath;
 
   const snippet = (() => {
     if (!spec) return '';
@@ -68,6 +77,24 @@ export const McpConnectDialog: React.FC = () => {
       else toast(next.error || 'Could not start MCP server on that port', 'error');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleInstallCursorGlobal = async () => {
+    if (installingCursor) return;
+    setInstallingCursor(true);
+    try {
+      const res = await installCursorGlobalConfig(transport);
+      setCursorInstallResult(res);
+      if (!res.success) {
+        toast(res.error || 'Could not update user-global Cursor mcp.json', 'error');
+      } else if (res.status === 'already_present') {
+        toast(res.message || 'Neemo is already configured in user-global mcp.json — left unchanged', 'info');
+      } else {
+        toast(res.message || 'Added Neemo to user-global Cursor mcp.json', 'success');
+      }
+    } finally {
+      setInstallingCursor(false);
     }
   };
 
@@ -188,19 +215,65 @@ export const McpConnectDialog: React.FC = () => {
 
             {spec && (
               <div className="mcp-config-card">
+                {selectedIde === 'cursor' && (
+                  <div className="callout callout--info" style={{ fontSize: 'var(--text-xs)' }}>
+                    <Info size={14} style={{ flexShrink: 0 }} />
+                    <span>
+                      <strong>One-time install</strong> — add Neemo once to your user-global Cursor config and it works in every Cursor window.
+                    </span>
+                  </div>
+                )}
+
                 <div className="mcp-config-card__meta">
-                  <span>
-                    Global: <code className="mono">{spec.globalPath}</code>
-                  </span>
-                  <span>
-                    Workspace:{' '}
-                    <code className="mono">
-                      {selectedIde === 'vscode' && vscodeLegacy && spec.legacyWorkspacePath
-                        ? spec.legacyWorkspacePath
-                        : spec.workspacePath}
-                    </code>
-                  </span>
+                  {selectedIde === 'cursor' ? (
+                    <>
+                      <span>
+                        User-global (Windows): <code className="mono">{spec.windowsGlobalPath || '%USERPROFILE%\\.cursor\\mcp.json'}</code>
+                      </span>
+                      <span>
+                        User-global (macOS &amp; Linux): <code className="mono">{spec.unixGlobalPath || '~/.cursor/mcp.json'}</code>
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span>
+                        Global: <code className="mono">{spec.globalPath}</code>
+                      </span>
+                      {workspacePath && (
+                        <span>
+                          Workspace: <code className="mono">{workspacePath}</code>
+                        </span>
+                      )}
+                    </>
+                  )}
                 </div>
+
+                {selectedIde === 'cursor' && (
+                  <div className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="primary"
+                      icon={cursorInstallResult?.success ? <Check size={13} /> : <FolderDown size={13} />}
+                      loading={installingCursor}
+                      onClick={() => void handleInstallCursorGlobal()}
+                    >
+                      {cursorInstallResult?.status === 'already_present'
+                        ? 'Already in User-Global mcp.json'
+                        : cursorInstallResult?.status === 'installed'
+                          ? 'Installed in User-Global mcp.json'
+                          : 'Install in User-Global mcp.json'}
+                    </Button>
+                    {cursorInstallResult && (
+                      <span
+                        className={cursorInstallResult.success ? 'subtle' : 'text-danger'}
+                        style={{ fontSize: 'var(--text-xs)' }}
+                      >
+                        {cursorInstallResult.message || cursorInstallResult.error}
+                      </span>
+                    )}
+                  </div>
+                )}
 
                 {spec.cliCommand && (
                   <div className="mcp-cli-box">

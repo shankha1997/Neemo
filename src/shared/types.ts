@@ -134,6 +134,18 @@ export interface PortForwardEntry {
   createdAt: number;
 }
 
+export interface StartPortForwardResult {
+  success: boolean;
+  entry?: PortForwardEntry;
+  error?: string;
+  offline?: boolean;
+  needsSignIn?: boolean;
+  verificationUri?: string;
+  userCode?: string;
+  state?: TunnelStatus['state'];
+  message?: string;
+}
+
 /**
  * State of Neemo's bundled dev tunnel CLI (public links). `login` is set while the CLI
  * waits for a GitHub device-code sign-in, so the app can show the code to the user.

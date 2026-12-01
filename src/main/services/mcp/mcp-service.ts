@@ -1,13 +1,15 @@
 import fs from 'fs';
 import path from 'path';
-import type {
-  AgentApprovalRequest,
-  AgentPolicyState,
-  AgentVisualEffect,
-  McpServerStatus,
-  McpToolInvocationRecord
+import {
+  ValidationError,
+  type AgentApprovalRequest,
+  type AgentPolicyState,
+  type AgentVisualEffect,
+  type CursorGlobalInstallResult,
+  type McpServerStatus,
+  type McpToolInvocationRecord
 } from '../../../shared/mirror-types';
-import type { McpToolAllowRule, MobileDevAction, StartProjectResult } from '../../../shared/types';
+import type { McpToolAllowRule, MobileDevAction, StartProjectResult, TunnelStatus } from '../../../shared/types';
 import { ChromiumBrowserManager } from '../chromium-browser';
 import { ConfigManager } from '../config-manager';
 import { ConsoleService } from '../console-service';
@@ -15,13 +17,14 @@ import { DeviceManager } from '../device-manager';
 import { PortForwardingService } from '../forwarding-service';
 import { LoggerService } from '../logger-service';
 import { NetworkTracker } from '../network-tracker';
+import { PortManager } from '../port-manager';
 import { ProcessManager } from '../process-manager';
 import { StorageService } from '../storage-service';
 import { AgentSafetyPolicyEngine } from '../mirror/agent-safety-policy';
 import { MirrorManager } from '../mirror/mirror-manager';
 import { buildRegisteredAndroidAppMap } from './android-package-detector';
 import { McpStreamableHttpServer } from './http-transport';
-import { generateIdeClientConfigs } from './ide-config-generator';
+import { generateIdeClientConfigs, installCursorGlobalMcpConfig } from './ide-config-generator';
 import { McpProtocolHandler } from './mcp-protocol-handler';
 import { McpToolRegistry } from './tool-registry';
 import { WebViewInspectorService } from './webview-inspector';
@@ -100,6 +103,7 @@ export class McpService {
 
   public static async initialize(options?: McpServiceInitOptions): Promise<McpServerStatus> {
     if (options?.startProject) this.projectStarter = options.startProject;
+    PortForwardingService.initialize();
 
     if (!this.webviewInspector) {
       this.webviewInspector = new WebViewInspectorService({
@@ -213,8 +217,33 @@ export class McpService {
             return { opened: true, projectId: id, url: targetUrl };
           },
           listPortForwards: async () => PortForwardingService.getAllForwards(),
-          startPortForward: async (id, mode) => await PortForwardingService.startForwarding(id, mode),
+          startPortForward: async (id, mode) => {
+            if (mode === 'public' && !this.isNetworkOnline()) {
+              return { success: false, offline: true, error: 'No internet connection.' };
+            }
+            return await PortForwardingService.startForwarding(id, mode, { waitForSignIn: false });
+          },
           stopPortForward: async id => await PortForwardingService.stopForwarding(id, 'MCP agent request'),
+          runOnlyProject: async (id, port) => await this.runOnlyProject(id, port),
+          getTunnelStatus: async refresh => {
+            const current = PortForwardingService.getTunnelStatus();
+            const shouldRefresh = refresh === true || (refresh !== false && current.state === 'unknown');
+            const status = shouldRefresh ? await PortForwardingService.refreshTunnelAccount() : current;
+            return this.formatTunnelStatusForMcp(status);
+          },
+          startTunnelSignIn: async () => {
+            if (!this.isNetworkOnline()) {
+              return { success: false, needsSignIn: false, offline: true, state: 'error', error: 'No internet connection.' };
+            }
+            return (await PortForwardingService.startTunnelSignIn()) as unknown as Record<string, unknown>;
+          },
+          cancelTunnelSignIn: async () => {
+            const res = PortForwardingService.cancelTunnelSignIn();
+            return {
+              ...res,
+              message: res.cancelled ? 'GitHub tunnel sign-in cancelled.' : 'No pending tunnel sign-in to cancel.'
+            };
+          },
           runOnDevice: async (id, serial) => await DeviceManager.runOnDevice(id, serial),
           devAction: async (id, action: MobileDevAction) => await DeviceManager.devAction(id, action)
         },
@@ -253,6 +282,140 @@ export class McpService {
       await this.stop();
     }
     return this.getStatus();
+  }
+
+  public static installCursorGlobalConfig(transport: 'http' | 'stdio' = 'http'): CursorGlobalInstallResult {
+    const url = `http://127.0.0.1:${this.port}/mcp`;
+    return installCursorGlobalMcpConfig({
+      serverName: 'neemo',
+      httpUrl: url,
+      ...(this.bearerToken ? { bearerToken: this.bearerToken } : {}),
+      bridgeScriptPath: this.resolveBridgeScriptPath(),
+      transport
+    });
+  }
+
+  private static isNetworkOnline(): boolean {
+    try {
+      const electron = require('electron') as { net?: { isOnline?: () => boolean } };
+      if (electron?.net && typeof electron.net.isOnline === 'function') {
+        return electron.net.isOnline();
+      }
+    } catch {
+      /* outside Electron */
+    }
+    return true;
+  }
+
+  private static formatTunnelStatusForMcp(status: TunnelStatus): Record<string, unknown> {
+    const signedIn = status.state === 'signed-in' || status.state === 'connected';
+    const needsSignIn = status.state === 'signed-out' || status.state === 'signing-in' || Boolean(status.login);
+    return {
+      available: status.available,
+      state: status.state,
+      signedIn,
+      needsSignIn,
+      ...(status.account ? { account: status.account } : {}),
+      ...(status.login
+        ? {
+            verificationUri: status.login.verificationUri,
+            userCode: status.login.userCode,
+            startedAt: status.login.startedAt
+          }
+        : {}),
+      ...(status.offline ? { offline: true } : {}),
+      ...(status.error ? { error: status.error } : {})
+    };
+  }
+
+  public static async runOnlyProject(projectId: string, port?: number): Promise<Record<string, unknown>> {
+    const synced = await ProcessManager.syncLiveProcesses(StorageService.getProjects());
+    const projects = ConfigManager.applyOverrides(synced);
+    const target = projects.find(p => p.id === projectId);
+    if (!target) {
+      throw new ValidationError(`Project "${projectId}" not found.`);
+    }
+
+    const stoppedForwardProjectIds: string[] = [];
+    for (const fwd of PortForwardingService.getAllForwards()) {
+      if (fwd.isActive && fwd.projectId !== projectId) {
+        const stopped = await PortForwardingService.stopForwarding(
+          fwd.projectId,
+          `Switched to running only ${target.customDisplayName || target.name}`
+        );
+        if (stopped) stoppedForwardProjectIds.push(fwd.projectId);
+      }
+    }
+
+    const otherIds = new Set<string>();
+    for (const p of projects) {
+      if (
+        p.id !== projectId &&
+        (p.status === 'running' || p.status === 'starting' || p.status === 'stopping' || Boolean(p.pid) || ProcessManager.isProjectRunning(p.id))
+      ) {
+        otherIds.add(p.id);
+      }
+    }
+    for (const running of ProcessManager.getAllRunning()) {
+      if (running.project.id !== projectId) otherIds.add(running.project.id);
+    }
+
+    const stoppedProjectIds: string[] = [];
+    for (const otherId of otherIds) {
+      const stopped = await ProcessManager.stopProject(otherId, true);
+      ChromiumBrowserManager.closeBrowser(otherId, true);
+      if (stopped) stoppedProjectIds.push(otherId);
+    }
+
+    const targetProc = ProcessManager.getRunningProcess(projectId);
+    const targetRunning = Boolean(targetProc) || target.status === 'running' || target.status === 'starting';
+    const currentPort = targetProc?.allocatedPort ?? target.allocatedPort ?? undefined;
+    const currentPid = targetProc?.process.pid ?? target.pid ?? undefined;
+
+    if (targetRunning && (port === undefined || port === currentPort)) {
+      return {
+        success: true,
+        projectId,
+        ...(currentPort !== undefined ? { port: currentPort } : {}),
+        ...(currentPid !== undefined ? { pid: currentPid } : {}),
+        alreadyRunning: true,
+        stoppedProjectIds,
+        stoppedForwardProjectIds
+      };
+    }
+
+    if (targetRunning && port !== undefined && port !== currentPort) {
+      await PortForwardingService.stopForwarding(projectId, 'Restarting on requested port');
+      await ProcessManager.stopProject(projectId, true);
+      ChromiumBrowserManager.closeBrowser(projectId, true);
+    }
+
+    if (!this.projectStarter) {
+      return {
+        success: false,
+        projectId,
+        error: 'Project starter is not wired yet.',
+        stoppedProjectIds,
+        stoppedForwardProjectIds
+      };
+    }
+
+    const desiredPort = port ?? target.preferredPort ?? target.configuredPort ?? 3000;
+    if (stoppedProjectIds.length > 0 || targetRunning) {
+      for (let i = 0; i < 12; i++) {
+        const free = (await PortManager.isPortAvailable(desiredPort)) && !(await PortManager.isPortListening(desiredPort, 150));
+        if (free) break;
+        await new Promise(r => setTimeout(r, 150));
+      }
+    }
+
+    const startRes = await this.projectStarter(projectId, port !== undefined ? { port } : {});
+    return {
+      ...startRes,
+      projectId,
+      stoppedProjectIds,
+      stoppedForwardProjectIds
+    };
   }
 
   public static async start(): Promise<McpServerStatus> {

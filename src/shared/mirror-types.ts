@@ -384,7 +384,9 @@ export interface IdeClientConfigSpec {
   readonly id: SupportedIdeClient;
   readonly displayName: string;
   readonly globalPath: string;
-  readonly workspacePath: string;
+  readonly windowsGlobalPath?: string;
+  readonly unixGlobalPath?: string;
+  readonly workspacePath?: string;
   readonly legacyWorkspacePath?: string;
   readonly httpConfigJson: string;
   readonly stdioConfigJson: string;
@@ -392,6 +394,15 @@ export interface IdeClientConfigSpec {
   readonly legacyStdioConfigJson?: string;
   readonly cliCommand?: string;
   readonly notes: string;
+}
+
+export interface CursorGlobalInstallResult {
+  readonly success: boolean;
+  readonly status: 'installed' | 'already_present' | 'error';
+  readonly path: string;
+  readonly changed: boolean;
+  readonly message?: string;
+  readonly error?: string;
 }
 
 export interface McpServerStatus {

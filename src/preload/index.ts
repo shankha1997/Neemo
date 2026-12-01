@@ -17,6 +17,7 @@ import {
   PortConnectionInfo,
   HttpPingResult,
   StartProjectResult,
+  StartPortForwardResult,
   DeviceSnapshot,
   DeviceActionResult,
   EmulatorInfo,
@@ -31,6 +32,7 @@ import type {
   AgentPolicyState,
   AgentVisualEffect,
   AndroidKeyCode,
+  CursorGlobalInstallResult,
   KeyInputCommand,
   LiveSnapshotReply,
   LiveSnapshotRequest,
@@ -96,7 +98,7 @@ export const projectHubAPI = {
   startPortForward: (
     projectId: string,
     mode: 'localhost' | 'lan' | 'public' = 'localhost'
-  ): Promise<{ success: boolean; entry?: PortForwardEntry; error?: string; offline?: boolean }> =>
+  ): Promise<StartPortForwardResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.PORTS_START_FORWARD, projectId, mode),
   stopPortForward: (projectId: string): Promise<{ success: boolean; error?: string }> =>
     ipcRenderer.invoke(IPC_CHANNELS.PORTS_STOP_FORWARD, projectId),
@@ -241,6 +243,8 @@ export const projectHubAPI = {
   }): Promise<AgentPolicyState> => ipcRenderer.invoke(IPC_CHANNELS.MCP_UPDATE_POLICY_SETTINGS, patch),
   mcpListTools: (): Promise<ReadonlyArray<{ name: string; description: string; inputSchema: unknown }>> =>
     ipcRenderer.invoke(IPC_CHANNELS.MCP_LIST_TOOLS),
+  mcpInstallCursorGlobal: (transport: 'http' | 'stdio' = 'http'): Promise<CursorGlobalInstallResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MCP_INSTALL_CURSOR_GLOBAL, transport),
 
   // Terminal output
   getLogs: (projectId?: string): Promise<LogEntry[]> => ipcRenderer.invoke(IPC_CHANNELS.LOGS_GET_BY_PROJECT, projectId),

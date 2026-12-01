@@ -22,6 +22,7 @@ import {
 } from '../../../shared/mirror-types';
 import type { ConsoleLevel, MobileDevAction, NetworkEntryDetails, NetworkRequestEntry, StartProjectResult } from '../../../shared/types';
 import { AgentSafetyPolicyEngine } from '../mirror/agent-safety-policy';
+import { redactTunnelSecrets } from '../tunnel-cli';
 import type { McpInvocationContext } from './mcp-protocol-handler';
 import { capObjectResponse, redactNetworkDetails, redactNetworkEntry } from './output-limiter';
 import { validateAgainstSchema, type JsonObjectSchema, type JsonSchemaProperty } from './schema-validator';
@@ -86,6 +87,10 @@ export interface McpToolHost {
     readonly listPortForwards: () => Promise<readonly unknown[]>;
     readonly startPortForward: (projectId: string, mode: 'localhost' | 'lan' | 'public') => Promise<unknown>;
     readonly stopPortForward: (projectId: string) => Promise<boolean>;
+    readonly runOnlyProject?: (projectId: string, port?: number) => Promise<Record<string, unknown>>;
+    readonly getTunnelStatus?: (refresh?: boolean) => Promise<Record<string, unknown>>;
+    readonly startTunnelSignIn?: () => Promise<Record<string, unknown>>;
+    readonly cancelTunnelSignIn?: () => Promise<Record<string, unknown>>;
     readonly runOnDevice: (projectId: string, serial: string) => Promise<unknown>;
     readonly devAction: (projectId: string, action: MobileDevAction) => Promise<unknown>;
   };
@@ -144,6 +149,36 @@ function summarizeResult(res: unknown): string {
     return str.length > 140 ? `${str.slice(0, 137)}...` : str;
   }
   return String(res ?? 'ok');
+}
+
+const BLOCKED_TUNNEL_FIELDS = new Set([
+  'exePath',
+  'rawOutput',
+  'rawCliOutput',
+  'stdout',
+  'stderr',
+  'token',
+  'githubToken',
+  'accessToken',
+  'refreshToken'
+]);
+
+function sanitizeTunnelPayload(raw: unknown): Record<string, unknown> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { result: typeof raw === 'string' ? redactTunnelSecrets(raw) : raw };
+  }
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (BLOCKED_TUNNEL_FIELDS.has(k) || v === undefined) continue;
+    if (typeof v === 'string') {
+      out[k] = redactTunnelSecrets(v);
+    } else if (v && typeof v === 'object' && !Array.isArray(v)) {
+      out[k] = sanitizeTunnelPayload(v);
+    } else {
+      out[k] = v;
+    }
+  }
+  return out;
 }
 
 export class McpToolRegistry {
@@ -1019,6 +1054,35 @@ export class McpToolRegistry {
       });
 
       this.register({
+        name: 'run_only_project',
+        description:
+          'Ensure only the specified Neemo project runs: stops all other running dev servers and their active port forwards, then starts the target project if it is not already running.',
+        inputSchema: {
+          type: 'object',
+          required: ['projectId'],
+          additionalProperties: false,
+          properties: {
+            projectId: { type: 'string', minLength: 1, description: 'ID of the single project to run' },
+            port: { type: 'integer', minimum: 1, maximum: 65535, description: 'Optional port override' }
+          }
+        },
+        execute: async (args, ctx) => {
+          const projectId = String(args['projectId']);
+          const port = typeof args['port'] === 'number' ? args['port'] : undefined;
+          const trackedArgs = { projectId, ...(port !== undefined ? { port } : {}) };
+          const res = await this.runTracked(ctx, 'run_only_project', undefined, trackedArgs, async () => {
+            this.host.safetyPolicy.assertNotPaused('run_only_project');
+            this.host.safetyPolicy.recordStep('run_only_project', trackedArgs);
+            if (ws.runOnlyProject) {
+              return await ws.runOnlyProject(projectId, port);
+            }
+            return await this.runOnlyProjectFallback(ws, projectId, port);
+          });
+          return jsonTextResult(res, res);
+        }
+      });
+
+      this.register({
         name: 'get_project_logs',
         description: 'Read recent dev-server stdout/stderr logs captured by Neemo (optionally filtered by projectId).',
         inputSchema: {
@@ -1147,7 +1211,8 @@ export class McpToolRegistry {
 
       this.register({
         name: 'start_port_forward',
-        description: 'Start a localhost, LAN, or public tunnel port forward for a running project.',
+        description:
+          'Start a localhost, LAN, or public tunnel port forward for a running project. For mode "public", returns needsSignIn with verificationUri and userCode immediately if GitHub sign-in is required instead of blocking.',
         inputSchema: {
           type: 'object',
           required: ['projectId', 'mode'],
@@ -1160,11 +1225,13 @@ export class McpToolRegistry {
         execute: async (args, ctx) => {
           const projectId = String(args['projectId']);
           const mode = args['mode'] as 'localhost' | 'lan' | 'public';
-          const res = await this.runTracked(ctx, 'start_port_forward', undefined, { projectId, mode }, () => {
+          const res = await this.runTracked(ctx, 'start_port_forward', undefined, { projectId, mode }, async () => {
             this.host.safetyPolicy.assertNotPaused('start_port_forward');
-            return ws.startPortForward(projectId, mode);
+            const raw = await ws.startPortForward(projectId, mode);
+            return mode === 'public' ? sanitizeTunnelPayload(raw) : raw;
           });
-          return jsonTextResult(res, (res && typeof res === 'object' ? res : { result: res }) as Record<string, unknown>);
+          const structured = (res && typeof res === 'object' ? res : { result: res }) as Record<string, unknown>;
+          return jsonTextResult(res, structured);
         }
       });
 
@@ -1184,6 +1251,68 @@ export class McpToolRegistry {
             return ws.stopPortForward(projectId);
           });
           return jsonTextResult({ success }, { success });
+        }
+      });
+
+      this.register({
+        name: 'get_tunnel_status',
+        description:
+          'Get the current dev tunnel and GitHub sign-in status for public links (returns signedIn, needsSignIn, and any active verificationUri/userCode without tokens or raw CLI output).',
+        inputSchema: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            refresh: { type: 'boolean', description: 'When true, queries the tunnel CLI for the latest account status' }
+          }
+        },
+        execute: async (args, ctx) => {
+          const refresh = typeof args['refresh'] === 'boolean' ? args['refresh'] : undefined;
+          const res = await this.runTracked(
+            ctx,
+            'get_tunnel_status',
+            undefined,
+            refresh !== undefined ? { refresh } : {},
+            async () => {
+              if (!ws.getTunnelStatus) {
+                throw new ProtocolError('Tunnel status service is not configured on this Neemo MCP host.');
+              }
+              return sanitizeTunnelPayload(await ws.getTunnelStatus(refresh));
+            }
+          );
+          return jsonTextResult(res, res);
+        }
+      });
+
+      this.register({
+        name: 'start_tunnel_sign_in',
+        description:
+          'Start GitHub device-code sign-in for public dev tunnels and return verificationUri and userCode immediately without blocking for completion.',
+        inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+        execute: async (_args, ctx) => {
+          const res = await this.runTracked(ctx, 'start_tunnel_sign_in', undefined, {}, async () => {
+            this.host.safetyPolicy.assertNotPaused('start_tunnel_sign_in');
+            if (!ws.startTunnelSignIn) {
+              throw new ProtocolError('Tunnel sign-in service is not configured on this Neemo MCP host.');
+            }
+            return sanitizeTunnelPayload(await ws.startTunnelSignIn());
+          });
+          return jsonTextResult(res, res);
+        }
+      });
+
+      this.register({
+        name: 'cancel_tunnel_sign_in',
+        description: 'Cancel an active or pending GitHub device-code tunnel sign-in.',
+        inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+        execute: async (_args, ctx) => {
+          const res = await this.runTracked(ctx, 'cancel_tunnel_sign_in', undefined, {}, async () => {
+            this.host.safetyPolicy.assertNotPaused('cancel_tunnel_sign_in');
+            if (!ws.cancelTunnelSignIn) {
+              throw new ProtocolError('Tunnel sign-in service is not configured on this Neemo MCP host.');
+            }
+            return sanitizeTunnelPayload(await ws.cancelTunnelSignIn());
+          });
+          return jsonTextResult(res, res);
         }
       });
 
@@ -1237,6 +1366,75 @@ export class McpToolRegistry {
     }
 
     this.registerWebViewTools();
+  }
+
+  private async runOnlyProjectFallback(
+    ws: NonNullable<McpToolHost['workspace']>,
+    projectId: string,
+    port?: number
+  ): Promise<Record<string, unknown>> {
+    const projects = await ws.listProjects();
+    const target = projects.find(p => p['id'] === projectId);
+    if (!target) {
+      throw new ValidationError(`Project "${projectId}" not found.`);
+    }
+
+    const stoppedForwardProjectIds: string[] = [];
+    const forwards = await ws.listPortForwards();
+    for (const fwd of forwards) {
+      if (!fwd || typeof fwd !== 'object') continue;
+      const rec = fwd as Record<string, unknown>;
+      const fid = typeof rec['projectId'] === 'string' ? rec['projectId'] : '';
+      const active = rec['isActive'] !== false;
+      if (fid && fid !== projectId && active) {
+        if (await ws.stopPortForward(fid)) stoppedForwardProjectIds.push(fid);
+      }
+    }
+
+    const stoppedProjectIds: string[] = [];
+    for (const proj of projects) {
+      const pid = typeof proj['id'] === 'string' ? proj['id'] : '';
+      const status = proj['status'];
+      const procPid = proj['pid'];
+      if (
+        pid &&
+        pid !== projectId &&
+        (status === 'running' || status === 'starting' || status === 'stopping' || Boolean(procPid))
+      ) {
+        const res = await ws.stopProject(pid);
+        if (res.success) stoppedProjectIds.push(pid);
+      }
+    }
+
+    const targetStatus = target['status'];
+    const currentPort = typeof target['allocatedPort'] === 'number' ? target['allocatedPort'] : undefined;
+    const currentPid = typeof target['pid'] === 'number' ? target['pid'] : undefined;
+    const targetRunning = targetStatus === 'running' || targetStatus === 'starting';
+
+    if (targetRunning && (port === undefined || port === currentPort)) {
+      return {
+        success: true,
+        projectId,
+        ...(currentPort !== undefined ? { port: currentPort } : {}),
+        ...(currentPid !== undefined ? { pid: currentPid } : {}),
+        alreadyRunning: true,
+        stoppedProjectIds,
+        stoppedForwardProjectIds
+      };
+    }
+
+    if (targetRunning && port !== undefined && port !== currentPort) {
+      await ws.stopPortForward(projectId).catch(() => false);
+      await ws.stopProject(projectId);
+    }
+
+    const startRes = await ws.startProject(projectId, port);
+    return {
+      ...startRes,
+      projectId,
+      stoppedProjectIds,
+      stoppedForwardProjectIds
+    };
   }
 
   private requireWebViewHost() {

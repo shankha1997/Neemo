@@ -428,7 +428,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     if (mode !== 'public') return PortForwardingService.startForwarding(projectId, mode);
     // No adapter connected: don't make the user wait for the CLI to time out.
     if (!net.isOnline()) return NO_INTERNET;
-    return flagOffline(await PortForwardingService.startForwarding(projectId, mode));
+    return flagOffline(await PortForwardingService.startForwarding(projectId, mode, { waitForSignIn: true }));
   });
 
   ipcMain.handle(IPC_CHANNELS.PORTS_STOP_FORWARD, async (_event, projectId: string) => {
@@ -623,6 +623,9 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     }
   );
   ipcMain.handle(IPC_CHANNELS.MCP_LIST_TOOLS, async () => McpService.listTools());
+  ipcMain.handle(IPC_CHANNELS.MCP_INSTALL_CURSOR_GLOBAL, async (_event, transport: 'http' | 'stdio' = 'http') =>
+    McpService.installCursorGlobalConfig(transport === 'stdio' ? 'stdio' : 'http')
+  );
 
   ipcMain.handle(IPC_CHANNELS.TUNNEL_GET_STATUS, async (_event, refresh?: boolean) =>
     refresh ? PortForwardingService.refreshTunnelAccount() : PortForwardingService.getTunnelStatus()

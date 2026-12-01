@@ -67,19 +67,32 @@ export function parsePortFormat(text: string): string | null {
 /** Output of `code-tunnel tunnel user show`. */
 export function parseUserShow(text: string): { signedIn: boolean; provider?: string } {
   const clean = stripAnsi(text).trim();
-  const m = clean.match(/logged in with provider\s+(.+)/i);
-  if (m) return { signedIn: true, provider: m[1].trim() };
+  const m = clean.match(/logged in with provider\s+([^\r\n]+)/i);
+  if (m) {
+    const provider = redactTunnelSecrets(m[1].trim());
+    return { signedIn: true, provider: provider.includes('[REDACTED]') ? 'GitHub' : provider };
+  }
   return { signedIn: false };
+}
+
+/** Redacts GitHub tokens, Bearer headers, and token query/JSON fields from CLI strings. */
+export function redactTunnelSecrets(text: string): string {
+  return stripAnsi(text)
+    .replace(/\b(?:gh[pousr]_[A-Za-z0-9_]{8,}|github_pat_[A-Za-z0-9_]{8,})\b/g, '[REDACTED]')
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, 'Bearer [REDACTED]')
+    .replace(/(\b(?:access_token|refresh_token|client_secret|github_token|oauth_token|token)\b\s*[=:]\s*["']?)([^"'\s&,}]+)/gi, '$1[REDACTED]');
 }
 
 /** Lines that mean the CLI cannot sign in or reach the tunnel service. */
 export function parseTunnelError(text: string): string | null {
   const clean = stripAnsi(text);
-  const m = clean.match(/(?:^|\n)\s*(?:\[[^\]]*\]\s*)*(?:error|Error)[:\s]+(.+)/);
+  const m = clean.match(/(?:^|\n)\s*(?:\[[^\]]*\]\s*)*(?:error|Error)[:\s]+([^\r\n]+)/);
   if (!m) return null;
-  const msg = m[1].trim();
+  const msg = redactTunnelSecrets(m[1].trim());
   // Verbose logs mention "error" in harmless places; keep the obvious failures only.
-  if (/expired|denied|unauthori[sz]ed|forbidden|limit|failed to|could not|unable to|timed out|refused/i.test(msg) || isNetworkError(msg)) return msg;
+  if (/expired|denied|unauthori[sz]ed|forbidden|limit|failed to|could not|unable to|timed out|refused/i.test(msg) || isNetworkError(msg)) {
+    return msg.length > 240 ? `${msg.slice(0, 237)}...` : msg;
+  }
   return null;
 }
 

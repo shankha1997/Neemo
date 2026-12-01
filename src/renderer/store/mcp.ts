@@ -3,6 +3,7 @@ import type {
   AgentApprovalRequest,
   AgentPolicyState,
   AgentVisualEffect,
+  CursorGlobalInstallResult,
   McpServerStatus,
   McpToolInvocationRecord
 } from '../../shared/mirror-types';
@@ -166,6 +167,10 @@ export async function updateMcpPolicySettings(patch: {
 export async function clearMcpRecords(): Promise<void> {
   await window.projectHubAPI.mcpClearRecords();
   updateState({ records: [] });
+}
+
+export async function installCursorGlobalConfig(transport: 'http' | 'stdio'): Promise<CursorGlobalInstallResult> {
+  return await window.projectHubAPI.mcpInstallCursorGlobal(transport);
 }
 
 export function subscribeMcp(cb: () => void): () => void {

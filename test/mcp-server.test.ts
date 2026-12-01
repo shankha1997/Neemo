@@ -1,4 +1,7 @@
 import { EventEmitter } from 'events';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import { PassThrough } from 'stream';
 import { describe, expect, it } from 'vitest';
 import {
@@ -8,7 +11,11 @@ import {
 } from '../src/shared/mirror-types';
 import { AgentSafetyPolicyEngine } from '../src/main/services/mirror/agent-safety-policy';
 import { McpStreamableHttpServer } from '../src/main/services/mcp/http-transport';
-import { generateIdeClientConfigs } from '../src/main/services/mcp/ide-config-generator';
+import {
+  generateIdeClientConfigs,
+  installCursorGlobalMcpConfig,
+  resolveCursorGlobalMcpPath
+} from '../src/main/services/mcp/ide-config-generator';
 import { McpProtocolHandler } from '../src/main/services/mcp/mcp-protocol-handler';
 import { validateAgainstSchema } from '../src/main/services/mcp/schema-validator';
 import { McpToolRegistry } from '../src/main/services/mcp/tool-registry';
@@ -522,6 +529,295 @@ describe('Embedded Neemo MCP server, validator, HTTP transport, safety policy & 
     });
     expect((qResp.response?.result as { isError?: boolean }).isError).toBeUndefined();
     expect(safetyPolicy.getState().alwaysAllowReadOnly).toBe(true);
+  });
+
+  it('recommends only user-global mcp.json for Cursor and installs idempotently without creating a second server', () => {
+    const winSpecs = generateIdeClientConfigs({
+      httpUrl: 'http://127.0.0.1:3848/mcp',
+      bridgeScriptPath: 'C:/Neemo/resources/bin/neemo-mcp-bridge.mjs',
+      platform: 'win32'
+    });
+    const winCursor = winSpecs.find(s => s.id === 'cursor')!;
+    expect(winCursor.globalPath).toBe('%USERPROFILE%\\.cursor\\mcp.json');
+    expect(winCursor.workspacePath).toBeUndefined();
+    expect(winCursor.notes).not.toMatch(/(?:^|\s)\.cursor\/mcp\.json/);
+
+    const macSpecs = generateIdeClientConfigs({
+      httpUrl: 'http://127.0.0.1:3848/mcp',
+      bridgeScriptPath: '/Applications/Neemo.app/Contents/Resources/bin/neemo-mcp-bridge.mjs',
+      platform: 'darwin'
+    });
+    const macCursor = macSpecs.find(s => s.id === 'cursor')!;
+    expect(macCursor.globalPath).toBe('~/.cursor/mcp.json');
+    expect(macCursor.workspacePath).toBeUndefined();
+
+    expect(resolveCursorGlobalMcpPath({ platform: 'win32', userProfile: 'C:\\Users\\Dev' })).toBe(
+      'C:\\Users\\Dev\\.cursor\\mcp.json'
+    );
+    expect(resolveCursorGlobalMcpPath({ platform: 'linux', homeDir: '/home/dev' })).toBe('/home/dev/.cursor/mcp.json');
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'neemo-cursor-global-'));
+    try {
+      const globalConfigPath = path.join(tmpDir, '.cursor', 'mcp.json');
+      fs.mkdirSync(path.dirname(globalConfigPath), { recursive: true });
+      fs.writeFileSync(
+        globalConfigPath,
+        JSON.stringify(
+          {
+            theme: 'dark',
+            mcpServers: {
+              otherTool: { url: 'http://127.0.0.1:9000/mcp' }
+            }
+          },
+          null,
+          2
+        ),
+        'utf8'
+      );
+
+      // First install merges neemo alongside existing servers
+      const first = installCursorGlobalMcpConfig({
+        httpUrl: 'http://127.0.0.1:3848/mcp',
+        bridgeScriptPath: 'C:/Neemo/bin/neemo-mcp-bridge.mjs',
+        transport: 'http',
+        configPath: globalConfigPath
+      });
+      expect(first.success).toBe(true);
+      expect(first.status).toBe('installed');
+      expect(first.changed).toBe(true);
+
+      const afterFirst = JSON.parse(fs.readFileSync(globalConfigPath, 'utf8'));
+      expect(afterFirst.theme).toBe('dark');
+      expect(Object.keys(afterFirst.mcpServers)).toEqual(['otherTool', 'neemo']);
+      expect(afterFirst.mcpServers.neemo).toEqual({ url: 'http://127.0.0.1:3848/mcp' });
+
+      // Second click (even with different port/transport) leaves neemo unchanged and creates no duplicate server
+      const second = installCursorGlobalMcpConfig({
+        httpUrl: 'http://127.0.0.1:9999/mcp',
+        bearerToken: 'new-token',
+        bridgeScriptPath: 'C:/Neemo/bin/neemo-mcp-bridge.mjs',
+        transport: 'stdio',
+        configPath: globalConfigPath
+      });
+      expect(second.success).toBe(true);
+      expect(second.status).toBe('already_present');
+      expect(second.changed).toBe(false);
+
+      const afterSecond = JSON.parse(fs.readFileSync(globalConfigPath, 'utf8'));
+      expect(Object.keys(afterSecond.mcpServers)).toEqual(['otherTool', 'neemo']);
+      expect(afterSecond.mcpServers.neemo).toEqual({ url: 'http://127.0.0.1:3848/mcp' });
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('supports get_tunnel_status, start_tunnel_sign_in, cancel_tunnel_sign_in, non-blocking public start_port_forward, and run_only_project', async () => {
+    const projects: Array<Record<string, unknown>> = [
+      { id: 'p1', name: 'web', status: 'running', allocatedPort: 4200, pid: 101 },
+      { id: 'p2', name: 'api', status: 'running', allocatedPort: 5000, pid: 102 },
+      { id: 'p3', name: 'admin', status: 'stopped', allocatedPort: null, pid: null, preferredPort: 4300 }
+    ];
+    let forwards: Array<Record<string, unknown>> = [
+      { projectId: 'p1', mode: 'lan', isActive: true, targetPort: 4200 },
+      { projectId: 'p2', mode: 'public', isActive: true, targetPort: 5000 }
+    ];
+    let tunnelState: Record<string, unknown> = {
+      available: true,
+      state: 'signed-out',
+      signedIn: false,
+      needsSignIn: true,
+      exePath: 'C:/secret/code-tunnel.exe',
+      rawOutput: 'token=ghp_shouldBeStripped12345'
+    };
+
+    const safetyPolicy = new AgentSafetyPolicyEngine({}, 500);
+    const base = createTestRegistry();
+    const listToolsHost = (base.registry as unknown as { host: ConstructorParameters<typeof McpToolRegistry>[0] }).host;
+
+    const registry = new McpToolRegistry({
+      safetyPolicy,
+      device: listToolsHost.device,
+      workspace: {
+        ...listToolsHost.workspace!,
+        listProjects: async () => projects.map(p => ({ ...p })),
+        getProject: async id => projects.find(p => p['id'] === id) ?? null,
+        startProject: async (id, port) => {
+          const p = projects.find(x => x['id'] === id);
+          if (!p) return { success: false, error: 'Not found' };
+          const assignedPort = port ?? (p['preferredPort'] as number) ?? 3000;
+          p['status'] = 'running';
+          p['allocatedPort'] = assignedPort;
+          p['pid'] = 200;
+          return { success: true, port: assignedPort, pid: 200 };
+        },
+        stopProject: async id => {
+          const p = projects.find(x => x['id'] === id);
+          if (!p || p['status'] !== 'running') return { success: false };
+          p['status'] = 'stopped';
+          p['allocatedPort'] = null;
+          p['pid'] = null;
+          return { success: true };
+        },
+        listPortForwards: async () => forwards.map(f => ({ ...f })),
+        startPortForward: async (id, mode) => {
+          if (mode === 'public' && !tunnelState['signedIn']) {
+            tunnelState = {
+              available: true,
+              state: 'signing-in',
+              signedIn: false,
+              needsSignIn: true,
+              verificationUri: 'https://github.com/login/device',
+              userCode: 'ABCD-1234',
+              rawOutput: 'ghp_leakCheck99999'
+            };
+            return {
+              success: false,
+              needsSignIn: true,
+              state: 'signing-in',
+              verificationUri: 'https://github.com/login/device',
+              userCode: 'ABCD-1234',
+              rawOutput: 'ghp_leakCheck99999'
+            };
+          }
+          return { success: true, entry: { projectId: id, mode, isActive: true } };
+        },
+        stopPortForward: async id => {
+          const had = forwards.some(f => f['projectId'] === id);
+          forwards = forwards.filter(f => f['projectId'] !== id);
+          return had;
+        },
+        getTunnelStatus: async () => ({ ...tunnelState }),
+        startTunnelSignIn: async () => {
+          tunnelState = {
+            available: true,
+            state: 'signing-in',
+            signedIn: false,
+            needsSignIn: true,
+            verificationUri: 'https://github.com/login/device',
+            userCode: 'SIGN-9999'
+          };
+          return { success: true, needsSignIn: true, verificationUri: 'https://github.com/login/device', userCode: 'SIGN-9999' };
+        },
+        cancelTunnelSignIn: async () => {
+          const had = tunnelState['state'] === 'signing-in';
+          tunnelState = { available: true, state: 'signed-out', signedIn: false, needsSignIn: true };
+          return { cancelled: had, state: 'signed-out' };
+        }
+      }
+    });
+
+    const handler = new McpProtocolHandler(registry);
+    const listResp = await handler.handleMessage({ jsonrpc: '2.0', id: 20, method: 'tools/list' });
+    const toolNames = ((listResp.response?.result as { tools: Array<{ name: string }> }).tools).map(t => t.name);
+    expect(toolNames).toEqual(
+      expect.arrayContaining(['get_tunnel_status', 'start_tunnel_sign_in', 'cancel_tunnel_sign_in', 'run_only_project'])
+    );
+
+    // 1. get_tunnel_status strips exePath/rawOutput/tokens
+    const statusResp = await handler.handleMessage({
+      jsonrpc: '2.0',
+      id: 21,
+      method: 'tools/call',
+      params: { name: 'get_tunnel_status', arguments: {} }
+    });
+    const statusText = JSON.stringify(statusResp.response?.result);
+    expect(statusText).not.toContain('ghp_');
+    expect(statusText).not.toContain('rawOutput');
+    expect(statusText).not.toContain('exePath');
+
+    // 2. start_port_forward mode=public returns needsSignIn + verificationUri + userCode without tokens/rawOutput
+    const fwdResp = await handler.handleMessage({
+      jsonrpc: '2.0',
+      id: 22,
+      method: 'tools/call',
+      params: { name: 'start_port_forward', arguments: { projectId: 'p1', mode: 'public' } }
+    });
+    const fwdStructured = (fwdResp.response?.result as { structuredContent?: Record<string, unknown> }).structuredContent;
+    expect(fwdStructured?.['needsSignIn']).toBe(true);
+    expect(fwdStructured?.['verificationUri']).toBe('https://github.com/login/device');
+    expect(fwdStructured?.['userCode']).toBe('ABCD-1234');
+    expect(JSON.stringify(fwdStructured)).not.toContain('ghp_');
+    expect(JSON.stringify(fwdStructured)).not.toContain('rawOutput');
+
+    // 3. start_tunnel_sign_in & cancel_tunnel_sign_in
+    const signInResp = await handler.handleMessage({
+      jsonrpc: '2.0',
+      id: 23,
+      method: 'tools/call',
+      params: { name: 'start_tunnel_sign_in', arguments: {} }
+    });
+    expect((signInResp.response?.result as { structuredContent?: Record<string, unknown> }).structuredContent?.['userCode']).toBe(
+      'SIGN-9999'
+    );
+
+    const cancelResp = await handler.handleMessage({
+      jsonrpc: '2.0',
+      id: 24,
+      method: 'tools/call',
+      params: { name: 'cancel_tunnel_sign_in', arguments: {} }
+    });
+    expect((cancelResp.response?.result as { structuredContent?: Record<string, unknown> }).structuredContent).toMatchObject({
+      cancelled: true,
+      state: 'signed-out'
+    });
+
+    // 4. run_only_project rejects unknown project without stopping anything
+    const badOnly = await handler.handleMessage({
+      jsonrpc: '2.0',
+      id: 25,
+      method: 'tools/call',
+      params: { name: 'run_only_project', arguments: { projectId: 'missing' } }
+    });
+    expect((badOnly.response?.result as { isError?: boolean }).isError).toBe(true);
+    expect(projects.filter(p => p['status'] === 'running').map(p => p['id'])).toEqual(['p1', 'p2']);
+    expect(forwards).toHaveLength(2);
+
+    // 5. run_only_project on p1 keeps p1 + p1's forward, stops p2 + p2's forward
+    const keepP1 = await handler.handleMessage({
+      jsonrpc: '2.0',
+      id: 26,
+      method: 'tools/call',
+      params: { name: 'run_only_project', arguments: { projectId: 'p1' } }
+    });
+    const keepStructured = (keepP1.response?.result as { structuredContent?: Record<string, unknown> }).structuredContent;
+    expect(keepStructured).toMatchObject({
+      success: true,
+      projectId: 'p1',
+      alreadyRunning: true,
+      stoppedProjectIds: ['p2'],
+      stoppedForwardProjectIds: ['p2']
+    });
+    expect(projects.filter(p => p['status'] === 'running').map(p => p['id'])).toEqual(['p1']);
+    expect(forwards.map(f => f['projectId'])).toEqual(['p1']);
+
+    // 6. run_only_project on stopped p3 stops p1 and p1's forward, then starts p3
+    const switchP3 = await handler.handleMessage({
+      jsonrpc: '2.0',
+      id: 27,
+      method: 'tools/call',
+      params: { name: 'run_only_project', arguments: { projectId: 'p3' } }
+    });
+    const switchStructured = (switchP3.response?.result as { structuredContent?: Record<string, unknown> }).structuredContent;
+    expect(switchStructured).toMatchObject({
+      success: true,
+      projectId: 'p3',
+      port: 4300,
+      stoppedProjectIds: ['p1'],
+      stoppedForwardProjectIds: ['p1']
+    });
+    expect(projects.filter(p => p['status'] === 'running').map(p => p['id'])).toEqual(['p3']);
+    expect(forwards).toHaveLength(0);
+
+    // 7. Respects kill-switch pause
+    safetyPolicy.setPaused(true);
+    const pausedCall = await handler.handleMessage({
+      jsonrpc: '2.0',
+      id: 28,
+      method: 'tools/call',
+      params: { name: 'run_only_project', arguments: { projectId: 'p1' } }
+    });
+    expect((pausedCall.response?.result as { isError?: boolean }).isError).toBe(true);
+    expect(JSON.stringify(pausedCall.response?.result)).toContain('AGENT_PAUSED');
   });
 });
 
