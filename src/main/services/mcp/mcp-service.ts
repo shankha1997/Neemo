@@ -1,0 +1,344 @@
+import fs from 'fs';
+import path from 'path';
+import type {
+  AgentApprovalRequest,
+  AgentPolicyState,
+  AgentVisualEffect,
+  McpServerStatus,
+  McpToolInvocationRecord
+} from '../../../shared/mirror-types';
+import type { MobileDevAction, StartProjectResult } from '../../../shared/types';
+import { ChromiumBrowserManager } from '../chromium-browser';
+import { ConfigManager } from '../config-manager';
+import { ConsoleService } from '../console-service';
+import { DeviceManager } from '../device-manager';
+import { PortForwardingService } from '../forwarding-service';
+import { LoggerService } from '../logger-service';
+import { NetworkTracker } from '../network-tracker';
+import { ProcessManager } from '../process-manager';
+import { StorageService } from '../storage-service';
+import { AgentSafetyPolicyEngine } from '../mirror/agent-safety-policy';
+import { MirrorManager } from '../mirror/mirror-manager';
+import { McpStreamableHttpServer } from './http-transport';
+import { generateIdeClientConfigs } from './ide-config-generator';
+import { McpProtocolHandler } from './mcp-protocol-handler';
+import { McpToolRegistry } from './tool-registry';
+
+const MAX_RECORD_HISTORY = 200;
+
+type StatusListener = (status: McpServerStatus) => void;
+type RecordListener = (record: McpToolInvocationRecord) => void;
+type EffectListener = (effect: AgentVisualEffect) => void;
+type ApprovalReqListener = (req: AgentApprovalRequest) => void;
+type ApprovalResListener = (payload: { approvalId: string; approved: boolean }) => void;
+type PolicyListener = (policy: AgentPolicyState) => void;
+
+export interface McpServiceInitOptions {
+  readonly startProject?: (projectId: string, options?: { port?: number }) => Promise<StartProjectResult>;
+}
+
+/**
+ * Manages Neemo's embedded dual-protocol MCP server, safety gates, action recorder,
+ * and live tool call inspection stream.
+ */
+export class McpService {
+  private static initialized = false;
+  private static records: McpToolInvocationRecord[] = [];
+  private static server: McpStreamableHttpServer | null = null;
+  private static handler: McpProtocolHandler | null = null;
+  private static registry: McpToolRegistry | null = null;
+  private static lastError: string | undefined;
+  private static port = 3848;
+  private static bearerToken = '';
+  private static enabled = true;
+  private static projectStarter: McpServiceInitOptions['startProject'] = undefined;
+
+  private static statusListeners = new Set<StatusListener>();
+  private static recordListeners = new Set<RecordListener>();
+  private static effectListeners = new Set<EffectListener>();
+  private static approvalReqListeners = new Set<ApprovalReqListener>();
+  private static approvalResListeners = new Set<ApprovalResListener>();
+  private static policyListeners = new Set<PolicyListener>();
+
+  public static readonly safetyPolicy = new AgentSafetyPolicyEngine({
+    onPolicyChanged: policy => {
+      for (const l of this.policyListeners) l(policy);
+      this.emitStatus();
+    },
+    onApprovalRequested: req => {
+      for (const l of this.approvalReqListeners) l(req);
+    },
+    onApprovalResolved: (approvalId, approved) => {
+      for (const l of this.approvalResListeners) l({ approvalId, approved });
+    }
+  });
+
+  public static resolveBridgeScriptPath(): string {
+    const candidates = [
+      process.resourcesPath ? path.join(process.resourcesPath, 'bin', 'neemo-mcp-bridge.mjs') : '',
+      path.join(process.cwd(), 'bin', 'neemo-mcp-bridge.mjs')
+    ].filter(Boolean);
+    for (const c of candidates) {
+      if (fs.existsSync(c)) return c;
+    }
+    return candidates[candidates.length - 1] ?? path.join(process.cwd(), 'bin', 'neemo-mcp-bridge.mjs');
+  }
+
+  public static setProjectStarter(fn: McpServiceInitOptions['startProject']): void {
+    this.projectStarter = fn;
+  }
+
+  public static async initialize(options?: McpServiceInitOptions): Promise<McpServerStatus> {
+    if (options?.startProject) this.projectStarter = options.startProject;
+
+    if (!this.registry) {
+      this.registry = new McpToolRegistry({
+        safetyPolicy: this.safetyPolicy,
+        onRecordInvocation: record => this.upsertRecord(record),
+        onVisualEffect: effect => {
+          this.server?.broadcastSseEvent('visual_effect', effect);
+          for (const l of this.effectListeners) l(effect);
+        },
+        device: {
+          listDevices: () => MirrorManager.adbAdapter.listDevices(),
+          getDeviceState: id => MirrorManager.adbAdapter.getDeviceState(id),
+          requireReadyDevice: id => MirrorManager.adbAdapter.requireReadyDevice(id),
+          captureScreenshot: (id, opts) => MirrorManager.captureScreenshot(id, opts),
+          dumpUiTree: q => MirrorManager.adbAdapter.dumpUiTree(q),
+          resolveElement: (id, sel) => MirrorManager.adbAdapter.resolveElement(id, sel),
+          readLogs: (id, filter) => MirrorManager.adbAdapter.readLogs(id, filter),
+          tap: (id, x, y) => MirrorManager.streamManager.tap(id, x, y),
+          longPress: (id, x, y, d) => MirrorManager.streamManager.longPress(id, x, y, d),
+          swipe: g => MirrorManager.streamManager.swipe(g),
+          typeText: (id, t, sub) => MirrorManager.streamManager.typeText(id, t, sub),
+          pressAndroidKey: (id, k) => MirrorManager.streamManager.pressAndroidKey(id, k),
+          openUrl: (id, u) => MirrorManager.adbAdapter.openUrl(id, u),
+          manageApp: (id, a, target) => MirrorManager.adbAdapter.manageApp(id, a, target)
+        },
+        workspace: {
+          listProjects: async () => {
+            const synced = await ProcessManager.syncLiveProcesses(StorageService.getProjects());
+            return ConfigManager.applyOverrides(synced).map(p => ({ ...p }));
+          },
+          getProject: async id => {
+            const synced = await ProcessManager.syncLiveProcesses(StorageService.getProjects());
+            const found = ConfigManager.applyOverrides(synced).find(p => p.id === id);
+            return found ? { ...found } : null;
+          },
+          startProject: async (id, port) => {
+            if (!this.projectStarter) {
+              return { success: false, error: 'Project starter is not wired yet.' };
+            }
+            return await this.projectStarter(id, port !== undefined ? { port } : {});
+          },
+          stopProject: async id => {
+            const success = await ProcessManager.stopProject(id);
+            ChromiumBrowserManager.closeBrowser(id, true);
+            return { success };
+          },
+          restartProject: async id => await ProcessManager.restartProject(id),
+          getLogs: async (id, limit) => LoggerService.getLogs(id, limit ?? 120),
+          getNetworkRequests: async (id, limit) => {
+            NetworkTracker.flush();
+            return NetworkTracker.getRequests(id).slice(-(limit ?? 100));
+          },
+          getNetworkDetails: async (id, reqId) => await NetworkTracker.getDetails(id, reqId),
+          getConsoleLogs: async (id, limit) => {
+            ConsoleService.flush();
+            return ConsoleService.get(id).slice(-(limit ?? 100));
+          },
+          openBrowser: async (id, url) => {
+            const p = ConfigManager.applyOverrides(StorageService.getProjects()).find(x => x.id === id);
+            const port = p?.allocatedPort || p?.preferredPort || p?.configuredPort;
+            const targetUrl = url || (port ? `http://localhost:${port}` : '');
+            if (!targetUrl) {
+              throw new Error(`No URL available for project "${id}". Start the project first or pass a url.`);
+            }
+            await ChromiumBrowserManager.openBrowser(id, targetUrl, p?.customDisplayName || p?.name);
+            return { opened: true, projectId: id, url: targetUrl };
+          },
+          listPortForwards: async () => PortForwardingService.getAllForwards(),
+          startPortForward: async (id, mode) => await PortForwardingService.startForwarding(id, mode),
+          stopPortForward: async id => await PortForwardingService.stopForwarding(id, 'MCP agent request'),
+          runOnDevice: async (id, serial) => await DeviceManager.runOnDevice(id, serial),
+          devAction: async (id, action: MobileDevAction) => await DeviceManager.devAction(id, action)
+        }
+      });
+    }
+
+    if (!this.handler) {
+      this.handler = new McpProtocolHandler(this.registry, { name: 'neemo-mcp', version: '1.0.0' });
+    }
+
+    if (!this.initialized) {
+      this.initialized = true;
+      const settings = StorageService.getSettings();
+      this.enabled = settings.mcpEnabled !== false;
+      this.port = this.clampPort(settings.mcpPort ?? 3848);
+      this.bearerToken = settings.mcpBearerToken ?? '';
+    }
+
+    if (this.enabled) {
+      await this.start();
+    } else {
+      await this.stop();
+    }
+    return this.getStatus();
+  }
+
+  public static async start(): Promise<McpServerStatus> {
+    if (!this.handler) {
+      await this.initialize();
+      return this.getStatus();
+    }
+
+    if (this.server?.isRunning()) {
+      this.server.setBearerToken(this.bearerToken);
+      return this.getStatus();
+    }
+
+    this.lastError = undefined;
+    const srv = new McpStreamableHttpServer(this.handler, {
+      port: this.port,
+      bearerToken: this.bearerToken || undefined
+    });
+
+    try {
+      const bound = await srv.start();
+      this.server = srv;
+      this.port = bound.port;
+    } catch (err) {
+      this.lastError = err instanceof Error ? err.message : String(err);
+      this.server = null;
+    }
+    this.emitStatus();
+    return this.getStatus();
+  }
+
+  public static async stop(): Promise<McpServerStatus> {
+    if (this.server) {
+      await this.server.stop();
+      this.server = null;
+    }
+    this.emitStatus();
+    return this.getStatus();
+  }
+
+  public static async updateConfig(patch: {
+    readonly enabled?: boolean;
+    readonly port?: number;
+    readonly bearerToken?: string;
+  }): Promise<McpServerStatus> {
+    const prevPort = this.port;
+    const prevEnabled = this.enabled;
+    if (patch.enabled !== undefined) this.enabled = patch.enabled;
+    if (patch.port !== undefined) this.port = this.clampPort(patch.port);
+    if (patch.bearerToken !== undefined) this.bearerToken = patch.bearerToken.trim();
+
+    StorageService.updateSettings({
+      mcpEnabled: this.enabled,
+      mcpPort: this.port,
+      mcpBearerToken: this.bearerToken
+    });
+
+    if (!this.enabled) {
+      await this.stop();
+      return this.getStatus();
+    }
+
+    const needsRestart = !prevEnabled || !this.server?.isRunning() || this.port !== prevPort;
+    if (needsRestart) {
+      await this.stop();
+      await this.start();
+    } else {
+      this.server?.setBearerToken(this.bearerToken || undefined);
+      this.emitStatus();
+    }
+    return this.getStatus();
+  }
+
+  public static getStatus(): McpServerStatus {
+    const url = `http://127.0.0.1:${this.port}/mcp`;
+    return {
+      enabled: this.enabled,
+      running: this.server?.isRunning() ?? false,
+      ...(this.lastError ? { error: this.lastError } : {}),
+      port: this.port,
+      url,
+      hasToken: Boolean(this.bearerToken),
+      activeSessions: this.handler?.getActiveSessionCount() ?? 0,
+      toolCount: this.registry?.listTools().length ?? 0,
+      policy: this.safetyPolicy.getState(),
+      configs: generateIdeClientConfigs({
+        serverName: 'neemo',
+        httpUrl: url,
+        ...(this.bearerToken ? { bearerToken: this.bearerToken } : {}),
+        bridgeScriptPath: this.resolveBridgeScriptPath()
+      })
+    };
+  }
+
+  public static listTools() {
+    return this.registry?.listTools() ?? [];
+  }
+
+  public static getRecords(): readonly McpToolInvocationRecord[] {
+    return [...this.records];
+  }
+
+  public static clearRecords(): void {
+    this.records = [];
+  }
+
+  public static onStatusChanged(cb: StatusListener): () => void {
+    this.statusListeners.add(cb);
+    return () => this.statusListeners.delete(cb);
+  }
+
+  public static onToolInvocation(cb: RecordListener): () => void {
+    this.recordListeners.add(cb);
+    return () => this.recordListeners.delete(cb);
+  }
+
+  public static onVisualEffect(cb: EffectListener): () => void {
+    this.effectListeners.add(cb);
+    return () => this.effectListeners.delete(cb);
+  }
+
+  public static onApprovalRequested(cb: ApprovalReqListener): () => void {
+    this.approvalReqListeners.add(cb);
+    return () => this.approvalReqListeners.delete(cb);
+  }
+
+  public static onApprovalResolved(cb: ApprovalResListener): () => void {
+    this.approvalResListeners.add(cb);
+    return () => this.approvalResListeners.delete(cb);
+  }
+
+  public static onPolicyChanged(cb: PolicyListener): () => void {
+    this.policyListeners.add(cb);
+    return () => this.policyListeners.delete(cb);
+  }
+
+  private static upsertRecord(record: McpToolInvocationRecord): void {
+    const idx = this.records.findIndex(r => r.callId === record.callId);
+    if (idx >= 0) {
+      this.records = [...this.records.slice(0, idx), record, ...this.records.slice(idx + 1)];
+    } else {
+      this.records = [record, ...this.records].slice(0, MAX_RECORD_HISTORY);
+    }
+    for (const l of this.recordListeners) l(record);
+  }
+
+  private static emitStatus(): void {
+    const snap = this.getStatus();
+    for (const l of this.statusListeners) l(snap);
+  }
+
+  private static clampPort(port: number): number {
+    if (!Number.isFinite(port)) return 3848;
+    const p = Math.round(port);
+    if (p < 1024 || p > 65535) return 3848;
+    return p;
+  }
+}

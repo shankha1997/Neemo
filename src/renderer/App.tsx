@@ -9,6 +9,9 @@ import { ProjectsView } from './components/projects/ProjectsView';
 import { ProjectWorkspace } from './components/workspace/ProjectWorkspace';
 import { PortsView } from './components/ports/PortsView';
 import { LogsView } from './components/logs/LogsView';
+import { McpView } from './components/mcp/McpView';
+import { McpConnectDialog } from './components/mcp/McpConnectDialog';
+import { McpApprovalDialog } from './components/mcp/McpApprovalDialog';
 import { SettingsView } from './components/settings/SettingsView';
 import { Onboarding } from './components/onboarding/Onboarding';
 import { PortConflictDialog } from './components/ports/PortConflictDialog';
@@ -55,6 +58,7 @@ export const App: React.FC = () => {
           {view.name === 'project' && <ProjectWorkspace key={view.projectId} projectId={view.projectId} tab={view.tab} />}
           {view.name === 'ports' && <PortsView />}
           {view.name === 'logs' && <LogsView initialProjectId={view.projectId} />}
+          {view.name === 'mcp' && <McpView />}
           {view.name === 'settings' && <SettingsView />}
         </main>
       </div>
@@ -63,6 +67,8 @@ export const App: React.FC = () => {
       {portConflict && <PortConflictDialog conflict={portConflict} />}
       <TunnelSignInDialog />
       <OfflineDialog />
+      <McpConnectDialog />
+      <McpApprovalDialog />
       {showOnboarding && <Onboarding onSkip={() => setOnboardingDismissed(true)} />}
       <Toaster />
       <WindowControls />

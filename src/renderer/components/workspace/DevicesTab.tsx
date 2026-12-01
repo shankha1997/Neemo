@@ -7,6 +7,7 @@ import {
   KeyRound,
   Link2,
   LoaderCircle,
+  MonitorPlay,
   MonitorSmartphone,
   Play,
   QrCode,
@@ -22,8 +23,10 @@ import {
 import { DeviceActionResult, DiscoveredDevice, EmulatorInfo, MobileDevice, ProjectMetadata, QrPairingStatus } from '../../../shared/types';
 import { useHubActions } from '../../context/ProjectHubContext';
 import { dismissDeviceRun, refreshDevices, useDeviceRun, useDevices } from '../../store/devices';
+import { isDeviceMirroring, selectMirrorDevice, startMirroring, stopMirroring, useMirrorState } from '../../store/mirror';
 import { projectPort } from '../../lib/format';
 import { Badge, Button, EmptyState, IconButton, Segmented } from '../ui';
+import { DeviceMirrorPanel } from './mirror/DeviceMirrorPanel';
 import { isLive } from '../projects/projectActions';
 
 const PLATFORM_TOOLS_URL = 'https://developer.android.com/tools/releases/platform-tools';
@@ -70,14 +73,24 @@ function connectionLabel(d: MobileDevice): React.ReactNode {
 
 const DeviceRow = React.memo(function DeviceRow({
   device,
+  selected,
+  mirroring,
+  mirrorStarting,
   canRun,
   building,
+  onSelect,
+  onToggleMirror,
   onRun,
   onAction
 }: {
   device: MobileDevice;
+  selected: boolean;
+  mirroring: boolean;
+  mirrorStarting: boolean;
   canRun: boolean;
   building: boolean;
+  onSelect: (d: MobileDevice) => void;
+  onToggleMirror: (d: MobileDevice) => void;
   onRun: (d: MobileDevice) => void;
   onAction: (kind: 'wifi' | 'disconnect', d: MobileDevice) => Promise<void>;
 }) {
@@ -92,7 +105,11 @@ const DeviceRow = React.memo(function DeviceRow({
     }
   };
   return (
-    <div className="device-row" data-testid="device-row">
+    <div
+      className={`device-row${selected ? ' is-selected' : ''}`}
+      data-testid="device-row"
+      onClick={() => onSelect(device)}
+    >
       <span className={`device-row__icon${ready ? ' is-ready' : ''}`}>
         <DeviceIcon device={device} />
       </span>
@@ -107,7 +124,7 @@ const DeviceRow = React.memo(function DeviceRow({
         </div>
       </div>
       {!ready && <Badge tone={device.state === 'unauthorized' ? 'warning' : 'neutral'}>{stateLabel(device.state)}</Badge>}
-      <div className="device-row__actions">
+      <div className="device-row__actions" onClick={e => e.stopPropagation()}>
         {device.connection === 'usb' && ready && (
           <Button size="sm" variant="ghost" icon={<Wifi size={13} />} loading={busy === 'wifi'} onClick={() => act('wifi')} title="Switch this phone to Wi-Fi debugging, then unplug the cable">
             Use Wi-Fi
@@ -116,6 +133,18 @@ const DeviceRow = React.memo(function DeviceRow({
         {device.connection === 'wifi' && (
           <Button size="sm" variant="ghost" icon={<Unplug size={13} />} loading={busy === 'disconnect'} onClick={() => act('disconnect')}>
             Disconnect
+          </Button>
+        )}
+        {ready && (
+          <Button
+            size="sm"
+            variant={mirroring ? 'danger' : 'secondary'}
+            icon={mirroring ? <Square size={11} /> : <MonitorPlay size={13} />}
+            loading={mirrorStarting}
+            onClick={() => onToggleMirror(device)}
+            title={mirroring ? 'Stop mirroring this device' : 'Mirror device screen in right pane'}
+          >
+            {mirroring ? 'Stop' : 'Mirror'}
           </Button>
         )}
         <Button size="sm" variant="tonal" icon={<Play size={13} />} disabled={!ready || !canRun} loading={building} onClick={() => onRun(device)}>
@@ -370,6 +399,7 @@ const AddressConnect: React.FC<{ discovered: DiscoveredDevice[]; onResult: (r: D
 export const DevicesTab = React.memo(function DevicesTab({ project }: { project: ProjectMetadata }) {
   const { startProject, toast, openProject, openExternal } = useHubActions();
   const snap = useDevices();
+  const mirror = useMirrorState();
   const run = useDeviceRun(project.id);
   const [mode, setMode] = useState<ConnectMode>('qr');
   const [emulators, setEmulators] = useState<EmulatorInfo[] | null>(null);
@@ -382,6 +412,31 @@ export const DevicesTab = React.memo(function DevicesTab({ project }: { project:
   const discovered = snap?.discovered || [];
   const building = run?.state === 'running';
   const needsMetro = project.framework === 'react-native';
+
+  const activeSelectedSerial =
+    mirror.selectedDeviceId && devices.some(d => d.serial === mirror.selectedDeviceId)
+      ? mirror.selectedDeviceId
+      : (devices.find(d => d.state === 'device') ?? devices[0])?.serial ?? null;
+
+  const onSelectDevice = useCallback((d: MobileDevice) => {
+    selectMirrorDevice(d.serial);
+  }, []);
+
+  const onToggleMirror = useCallback(
+    async (d: MobileDevice) => {
+      selectMirrorDevice(d.serial);
+      if (isDeviceMirroring(mirror, d.serial)) {
+        await stopMirroring(d.serial);
+      } else {
+        try {
+          await startMirroring(d.serial, d.connection);
+        } catch (err) {
+          toast(err instanceof Error ? err.message : 'Failed to start Device Mirror', 'error');
+        }
+      }
+    },
+    [mirror, toast]
+  );
 
   useEffect(() => {
     if (!tools?.emulatorPath) return;
@@ -447,8 +502,9 @@ export const DevicesTab = React.memo(function DevicesTab({ project }: { project:
   const runningAvds = new Set(devices.filter(d => d.avd).map(d => d.avd!));
 
   return (
-    <div className="workspace__scroll">
-      <div className="col" style={{ gap: 18, maxWidth: 980 }}>
+    <div className="devices-split">
+      <div className="devices-split__left workspace__scroll">
+        <div className="col" style={{ gap: 18 }}>
         {snap && !tools?.available && (
           <div className="callout callout--danger">
             <TriangleAlert size={15} />
@@ -530,8 +586,13 @@ export const DevicesTab = React.memo(function DevicesTab({ project }: { project:
                   <DeviceRow
                     key={d.serial}
                     device={d}
+                    selected={activeSelectedSerial === d.serial}
+                    mirroring={isDeviceMirroring(mirror, d.serial)}
+                    mirrorStarting={mirror.startingDeviceId === d.serial}
                     canRun={!building && !preparing}
                     building={(building && run?.serial === d.serial) || preparing === d.serial}
+                    onSelect={onSelectDevice}
+                    onToggleMirror={onToggleMirror}
                     onRun={onRun}
                     onAction={onAction}
                   />
@@ -606,6 +667,10 @@ export const DevicesTab = React.memo(function DevicesTab({ project }: { project:
             </div>
           </section>
         )}
+      </div>
+      </div>
+      <div className="devices-split__right">
+        <DeviceMirrorPanel devices={devices} />
       </div>
     </div>
   );

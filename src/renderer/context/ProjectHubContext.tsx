@@ -22,6 +22,7 @@ export type View =
   | { name: 'project'; projectId: string; tab: WorkspaceTab }
   | { name: 'ports' }
   | { name: 'logs'; projectId?: string }
+  | { name: 'mcp' }
   | { name: 'settings' };
 
 export type PendingAction = 'start' | 'stop' | 'restart';

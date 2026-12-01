@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { FolderOpen, Monitor, Moon, RefreshCw, Sun, Trash2, CircleCheck } from 'lucide-react';
+import { Bot, FolderOpen, Monitor, Moon, Plug, RefreshCw, Sun, Trash2, CircleCheck } from 'lucide-react';
 import { useProjectHub } from '../../context/ProjectHubContext';
 import { Button, IconButton, Kbd, Segmented, Switch } from '../ui';
 import { folderName } from '../../lib/format';
 import { useStartup } from '../../store/startup';
+import { setConnectModalOpen, updateMcpConfig, useMcpState } from '../../store/mcp';
 
 const SHORTCUTS: Array<[string, string]> = [
   ['Ctrl K', 'Search projects and actions'],
@@ -16,14 +17,21 @@ const SHORTCUTS: Array<[string, string]> = [
 ];
 
 export const SettingsView: React.FC = () => {
-  const { settings, saveSettings, selectDirectory, scanProjects, isScanning, projects, toast } = useProjectHub();
+  const { settings, saveSettings, selectDirectory, scanProjects, isScanning, projects, toast, navigate } = useProjectHub();
   const startup = useStartup();
+  const mcp = useMcpState();
   const [depth, setDepth] = useState(settings?.maxScanDepth ?? 4);
+  const [mcpPort, setMcpPort] = useState(String(settings?.mcpPort ?? 3848));
+  const [mcpToken, setMcpToken] = useState(settings?.mcpBearerToken ?? '');
   const [savedFlash, setSavedFlash] = useState(false);
 
   useEffect(() => {
-    if (settings) setDepth(settings.maxScanDepth);
-  }, [settings?.maxScanDepth]);
+    if (settings) {
+      setDepth(settings.maxScanDepth);
+      setMcpPort(String(settings.mcpPort ?? 3848));
+      setMcpToken(settings.mcpBearerToken ?? '');
+    }
+  }, [settings?.maxScanDepth, settings?.mcpPort, settings?.mcpBearerToken]);
 
   if (!settings) return null;
 
@@ -178,6 +186,81 @@ export const SettingsView: React.FC = () => {
               from the first request, and Neemo reads the same data through the Chrome DevTools Protocol: real request headers (including
               cookies), payloads, responses and timings. “Copy as cURL” therefore replays a request identically in Bruno, Postman or a terminal.
             </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="section__header" style={{ marginTop: 28 }}>
+        <h2 className="section__title">AI Tools &amp; MCP Server</h2>
+      </div>
+      <div className="card">
+        <div className="card__body">
+          <div className="form-row">
+            <div>
+              <div className="form-row__label">Embedded MCP server</div>
+              <div className="form-row__desc">
+                Allow AI tools (Google Antigravity, Claude Code, Cursor, VS Code Copilot) to inspect and control mirrored Android devices and Neemo workspaces.
+              </div>
+            </div>
+            <div style={{ paddingTop: 4 }}>
+              <Switch
+                checked={settings.mcpEnabled !== false}
+                onChange={v => {
+                  save({ mcpEnabled: v });
+                  void updateMcpConfig({ enabled: v });
+                }}
+                label={mcp.status?.running ? `Listening :${mcp.status.port}` : settings.mcpEnabled !== false ? 'Starting' : 'Off'}
+              />
+            </div>
+          </div>
+
+          <div className="form-row">
+            <div>
+              <div className="form-row__label">Loopback port &amp; auth</div>
+              <div className="form-row__desc">Bound strictly to 127.0.0.1 with DNS-rebinding Origin verification.</div>
+            </div>
+            <div className="col" style={{ gap: 8 }}>
+              <div className="row" style={{ gap: 8 }}>
+                <input
+                  className="input mono"
+                  style={{ width: 96 }}
+                  value={mcpPort}
+                  onChange={e => setMcpPort(e.target.value)}
+                  placeholder="3848"
+                />
+                <input
+                  className="input mono grow"
+                  value={mcpToken}
+                  onChange={e => setMcpToken(e.target.value)}
+                  placeholder="Optional Bearer token"
+                />
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    const p = Number.parseInt(mcpPort.trim(), 10);
+                    if (!Number.isFinite(p) || p < 1024 || p > 65535) {
+                      toast('MCP port must be 1024–65535', 'error');
+                      return;
+                    }
+                    void updateMcpConfig({ enabled: true, port: p, bearerToken: mcpToken.trim() }).then(s => {
+                      if (s.running) toast(`MCP listening on ${s.url}`, 'success');
+                      else toast(s.error || 'Could not bind MCP port', 'error');
+                    });
+                  }}
+                >
+                  Apply
+                </Button>
+              </div>
+              <div className="row" style={{ gap: 8 }}>
+                <Button size="sm" variant="primary" icon={<Plug size={13} />} onClick={() => setConnectModalOpen(true)}>
+                  Connect AI Tool
+                </Button>
+                <Button size="sm" variant="ghost" icon={<Bot size={13} />} onClick={() => navigate({ name: 'mcp' })}>
+                  Open AI Agents View
+                </Button>
+              </div>
+            </div>
           </div>
         </div>
       </div>

@@ -8,6 +8,8 @@ import { PortForwardingService } from './services/forwarding-service';
 import { registerIpcHandlers } from './ipc-handlers';
 import { DeviceManager } from './services/device-manager';
 import { ChromiumBrowserManager } from './services/chromium-browser';
+import { MirrorManager } from './services/mirror/mirror-manager';
+import { McpService } from './services/mcp/mcp-service';
 
 // Set application identity for Windows taskbar and notifications
 app.setName('Neemo');
@@ -113,6 +115,7 @@ async function createWindow() {
 
   // Register all secure IPC channels
   registerIpcHandlers(mainWindow);
+  void McpService.initialize();
   registerWindowControls();
   trackWindowState(mainWindow);
 
@@ -191,7 +194,13 @@ function shutdown(): void {
     StorageService.flush();
     app.exit(0);
   }, SHUTDOWN_LIMIT_MS);
-  Promise.allSettled([ProcessManager.stopAll(), PortForwardingService.stopAll(), DeviceManager.stopAll()]).then(() => {
+  Promise.allSettled([
+    ProcessManager.stopAll(),
+    PortForwardingService.stopAll(),
+    DeviceManager.stopAll(),
+    MirrorManager.stopAll(),
+    McpService.stop()
+  ]).then(() => {
     clearTimeout(limit);
     cleanupDone = true;
     StorageService.flush();

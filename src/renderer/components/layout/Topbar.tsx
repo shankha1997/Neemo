@@ -9,6 +9,7 @@ const TITLES: Record<string, string> = {
   projects: 'Projects',
   ports: 'Ports & Sharing',
   logs: 'Output',
+  mcp: 'AI Agents',
   settings: 'Settings'
 };
 

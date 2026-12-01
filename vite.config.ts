@@ -23,6 +23,8 @@ export default defineConfig({
                 'os',
                 'net',
                 'http',
+                'dgram',
+                'stream',
                 'events',
                 'util',
                 'crypto',

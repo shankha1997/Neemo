@@ -9,6 +9,8 @@ import {
   Cable,
   ScrollText,
   Settings,
+  Bot,
+  Plug,
   RefreshCw,
   FolderOpen,
   SunMoon,
@@ -19,6 +21,7 @@ import {
 import { useProjectHub } from '../../context/ProjectHubContext';
 import { FrameworkIcon } from '../../assets/FrameworkIcons';
 import { frameworkLabel, matchesQuery, projectName, projectPort } from '../../lib/format';
+import { setConnectModalOpen } from '../../store/mcp';
 import { Kbd } from '../ui';
 
 interface Command {
@@ -127,6 +130,8 @@ export const CommandPalette: React.FC = () => {
       ['Go to Projects', 'projects list all', <Boxes size={15} />, () => ctx.navigate({ name: 'projects' })],
       ['Go to Ports & Sharing', 'ports forward share tunnel lan', <Cable size={15} />, () => ctx.navigate({ name: 'ports' })],
       ['Go to Output', 'logs output terminal console', <ScrollText size={15} />, () => ctx.navigate({ name: 'logs' })],
+      ['Go to AI Agents (MCP)', 'mcp ai agents antigravity claude cursor', <Bot size={15} />, () => ctx.navigate({ name: 'mcp' })],
+      ['Connect AI Tool (MCP)', 'mcp connect claude cursor antigravity vscode', <Plug size={15} />, () => setConnectModalOpen(true)],
       ['Open Settings', 'settings preferences config', <Settings size={15} />, () => ctx.navigate({ name: 'settings' }), 'Ctrl ,'],
       ['Rescan projects folder', 'rescan scan refresh discover', <RefreshCw size={15} />, () => ctx.scanProjects()],
       ['Change projects folder', 'folder directory root workspace', <FolderOpen size={15} />, () => ctx.selectDirectory()],

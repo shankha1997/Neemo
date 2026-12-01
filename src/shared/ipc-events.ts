@@ -49,6 +49,50 @@ export const IPC_CHANNELS = {
   /** Reload / dev menu / React Native DevTools / inspect the WebView (MobileDevAction). */
   DEVICES_DEV_ACTION: 'devices:dev-action',
 
+  // Device Mirror (WebCodecs/WebGL2 streaming, HID input, ADB sync & logcat)
+  MIRROR_START: 'mirror:start',
+  MIRROR_STOP: 'mirror:stop',
+  MIRROR_ATTACH_PORT: 'mirror:attach-port',
+  MIRROR_BITRATE: 'mirror:bitrate',
+  MIRROR_KEYFRAME: 'mirror:keyframe',
+  MIRROR_SCREENSHOT: 'mirror:screenshot',
+  MIRROR_GET_SESSIONS: 'mirror:get-sessions',
+  MIRROR_DEVICE_DETAILS: 'mirror:device-details',
+  MIRROR_FRAME_PORT: 'mirror:frame-port',
+  MIRROR_REQUEST_LIVE_SNAPSHOT: 'mirror:request-live-snapshot',
+  MIRROR_LIVE_SNAPSHOT_REPLY: 'mirror:live-snapshot-reply',
+  MIRROR_INPUT_TOUCH: 'mirror:input-touch',
+  MIRROR_INPUT_SCROLL: 'mirror:input-scroll',
+  MIRROR_INPUT_KEY: 'mirror:input-key',
+  MIRROR_ANDROID_KEY: 'mirror:android-key',
+  MIRROR_ROTATE: 'mirror:rotate',
+  MIRROR_EXPAND_NOTIFICATIONS: 'mirror:expand-notifications',
+  MIRROR_CLIPBOARD_TO_DEVICE: 'mirror:clipboard-to-device',
+  MIRROR_INSTALL_APK: 'mirror:install-apk',
+  MIRROR_PUSH_FILE: 'mirror:push-file',
+  MIRROR_PULL_FILE: 'mirror:pull-file',
+  MIRROR_SAVE_BINARY: 'mirror:save-binary',
+  MIRROR_LOGCAT_READ: 'mirror:logcat-read',
+  MIRROR_LOGCAT_START: 'mirror:logcat-start',
+  MIRROR_LOGCAT_STOP: 'mirror:logcat-stop',
+  MIRROR_SHELL: 'mirror:shell',
+  MIRROR_POPOUT_OPEN: 'mirror:popout-open',
+  MIRROR_POPOUT_CLOSE: 'mirror:popout-close',
+  MIRROR_POPOUT_LIST: 'mirror:popout-list',
+  MIRROR_COPY_IMAGE: 'mirror:copy-image',
+
+  // Embedded MCP server & AI agent safety controls
+  MCP_GET_STATUS: 'mcp:get-status',
+  MCP_UPDATE_CONFIG: 'mcp:update-config',
+  MCP_SET_PAUSED: 'mcp:set-paused',
+  MCP_SET_SENSITIVE_GATE: 'mcp:set-sensitive-gate',
+  MCP_SET_RECORDING: 'mcp:set-recording',
+  MCP_EXPORT_RECORDING: 'mcp:export-recording',
+  MCP_CLEAR_RECORDS: 'mcp:clear-records',
+  MCP_GET_RECORDS: 'mcp:get-records',
+  MCP_RESOLVE_APPROVAL: 'mcp:resolve-approval',
+  MCP_LIST_TOOLS: 'mcp:list-tools',
+
   // Settings & Storage
   SETTINGS_GET: 'settings:get',
   SETTINGS_SAVE: 'settings:save',
@@ -99,7 +143,19 @@ export const IPC_CHANNELS = {
   EVENT_PAGE_LOAD: 'event:page-load',
   EVENT_BROWSER_SESSION: 'event:browser-session',
   /** Settings changed outside the app window (e.g. the Neemo browser's theme switch). */
-  EVENT_SETTINGS_CHANGED: 'event:settings-changed'
+  EVENT_SETTINGS_CHANGED: 'event:settings-changed',
+  EVENT_MIRROR_STATE: 'event:mirror-state',
+  EVENT_MIRROR_METRICS: 'event:mirror-metrics',
+  EVENT_MIRROR_CLIPBOARD: 'event:mirror-clipboard',
+  EVENT_MIRROR_LOGCAT: 'event:mirror-logcat',
+  /** Device serials whose mirror is open in its own window. */
+  EVENT_MIRROR_POPOUTS: 'event:mirror-popouts',
+  EVENT_MCP_INVOCATION: 'event:mcp-invocation',
+  EVENT_MCP_VISUAL_EFFECT: 'event:mcp-visual-effect',
+  EVENT_MCP_APPROVAL_REQUESTED: 'event:mcp-approval-requested',
+  EVENT_MCP_APPROVAL_RESOLVED: 'event:mcp-approval-resolved',
+  EVENT_MCP_POLICY_CHANGED: 'event:mcp-policy-changed',
+  EVENT_MCP_STATUS: 'event:mcp-status'
 } as const;
 
 /**

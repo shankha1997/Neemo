@@ -1,6 +1,8 @@
-import { app, ipcMain, dialog, shell, net, BrowserWindow } from 'electron';
+import { app, ipcMain, dialog, shell, net, BrowserWindow, clipboard, nativeImage } from 'electron';
+import { closeMirrorPopout, initMirrorPopouts, openMirrorPopout, popoutContents, poppedOutDevices } from './mirror-popout';
 import { spawn } from 'child_process';
 import fs from 'fs';
+import path from 'path';
 import { IPC_CHANNELS } from '../shared/ipc-events';
 import {
   ProjectMetadata,
@@ -10,6 +12,15 @@ import {
   StartProjectResult,
   MobileDevAction
 } from '../shared/types';
+import type {
+  AndroidKeyCode,
+  KeyInputCommand,
+  LiveSnapshotReply,
+  LogcatFilter,
+  MirrorSessionConfigInput,
+  ScrollInputCommand,
+  TouchInputCommand
+} from '../shared/mirror-types';
 import { DiscoveryEngine } from './services/discovery-engine';
 import { PortManager } from './services/port-manager';
 import { ProcessManager } from './services/process-manager';
@@ -21,6 +32,8 @@ import { NetworkTracker } from './services/network-tracker';
 import { ConsoleService } from './services/console-service';
 import { ChromiumBrowserManager } from './services/chromium-browser';
 import { DeviceManager } from './services/device-manager';
+import { MirrorManager } from './services/mirror/mirror-manager';
+import { McpService } from './services/mcp/mcp-service';
 import { isNetworkError } from './services/tunnel-cli';
 import { checkInternet } from './services/connectivity';
 import { getStartupStatus, setStartup } from './startup';
@@ -75,12 +88,23 @@ export async function startProjectById(id: string, options: { port?: number } = 
 export function registerIpcHandlers(mainWindow: BrowserWindow): void {
   const send = (channel: string, payload: unknown) => {
     if (!mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
+    // Popped-out Device Mirror windows need the mirror and MCP pushes too.
+    if (channel.startsWith('event:mirror') || channel.startsWith('event:mcp')) {
+      for (const wc of popoutContents()) wc.send(channel, payload);
+    }
   };
+  initMirrorPopouts(() => (mainWindow.isDestroyed() ? null : mainWindow));
 
   ChromiumBrowserManager.init({
     startProject: id => startProjectById(id),
     getMainWindow: () => (mainWindow.isDestroyed() ? null : mainWindow)
   });
+
+  MirrorManager.init({
+    getMainWindow: () => (mainWindow.isDestroyed() ? null : mainWindow)
+  });
+
+  McpService.setProjectStarter((id, options) => startProjectById(id, options));
 
   // ------------------------------------------------------------ push events
 
@@ -108,6 +132,18 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
   PortForwardingService.onTunnelStatus(status => send(IPC_CHANNELS.EVENT_TUNNEL_STATUS, status));
   DeviceManager.onPairingStatus(status => send(IPC_CHANNELS.EVENT_DEVICE_PAIRING, status));
   DeviceManager.onRunChange(state => send(IPC_CHANNELS.EVENT_DEVICE_RUN, state));
+
+  MirrorManager.onStateChanged(state => send(IPC_CHANNELS.EVENT_MIRROR_STATE, state));
+  MirrorManager.onMetrics(metrics => send(IPC_CHANNELS.EVENT_MIRROR_METRICS, metrics));
+  MirrorManager.onClipboardFromDevice(payload => send(IPC_CHANNELS.EVENT_MIRROR_CLIPBOARD, payload));
+  MirrorManager.onLogcat(payload => send(IPC_CHANNELS.EVENT_MIRROR_LOGCAT, payload));
+
+  McpService.onToolInvocation(record => send(IPC_CHANNELS.EVENT_MCP_INVOCATION, record));
+  McpService.onVisualEffect(effect => send(IPC_CHANNELS.EVENT_MCP_VISUAL_EFFECT, effect));
+  McpService.onApprovalRequested(req => send(IPC_CHANNELS.EVENT_MCP_APPROVAL_REQUESTED, req));
+  McpService.onApprovalResolved(payload => send(IPC_CHANNELS.EVENT_MCP_APPROVAL_RESOLVED, payload));
+  McpService.onPolicyChanged(policy => send(IPC_CHANNELS.EVENT_MCP_POLICY_CHANGED, policy));
+  McpService.onStatusChanged(status => send(IPC_CHANNELS.EVENT_MCP_STATUS, status));
   // Network / console batches only go to the app window for projects it is
   // showing (it says which via FEEDS_WATCH). A page making hundreds of
   // requests no longer costs the app window anything while it shows
@@ -417,6 +453,158 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
   ipcMain.handle(IPC_CHANNELS.DEVICES_DEV_ACTION, async (_event, projectId: string, action: MobileDevAction) => DeviceManager.devAction(str(projectId), action));
   ipcMain.handle(IPC_CHANNELS.DEVICES_RUN_GET, async (_event, projectId?: string) => DeviceManager.getRuns(str(projectId) || undefined));
 
+  // ------------------------------------------------ device mirror & embedded mcp
+
+  ipcMain.handle(IPC_CHANNELS.MIRROR_START, async (event, config: MirrorSessionConfigInput) =>
+    MirrorManager.startMirroring(config, event.sender)
+  );
+  ipcMain.handle(IPC_CHANNELS.MIRROR_STOP, async (_event, deviceId: string) =>
+    MirrorManager.stopMirroring(str(deviceId))
+  );
+  ipcMain.handle(IPC_CHANNELS.MIRROR_ATTACH_PORT, async (event, deviceId: string) =>
+    MirrorManager.attachPortToSender(str(deviceId), event.sender)
+  );
+  ipcMain.handle(IPC_CHANNELS.MIRROR_BITRATE, async (_event, deviceId: string, bitrateMbps: number) =>
+    MirrorManager.reconfigureBitrate(str(deviceId), Number(bitrateMbps) || 8)
+  );
+  ipcMain.handle(IPC_CHANNELS.MIRROR_KEYFRAME, async (_event, deviceId: string) =>
+    MirrorManager.requestKeyFrame(str(deviceId))
+  );
+  ipcMain.handle(IPC_CHANNELS.MIRROR_SCREENSHOT, async (_event, deviceId: string) =>
+    MirrorManager.captureScreenshot(str(deviceId))
+  );
+  ipcMain.handle(IPC_CHANNELS.MIRROR_GET_SESSIONS, async () => MirrorManager.getSessions());
+  ipcMain.handle(IPC_CHANNELS.MIRROR_DEVICE_DETAILS, async (_event, deviceId: string) =>
+    MirrorManager.getDeviceDetails(str(deviceId))
+  );
+  ipcMain.on(IPC_CHANNELS.MIRROR_LIVE_SNAPSHOT_REPLY, (_event, reply: LiveSnapshotReply) => {
+    MirrorManager.handleSnapshotReply(reply);
+  });
+  ipcMain.on(IPC_CHANNELS.MIRROR_INPUT_TOUCH, (_event, cmd: TouchInputCommand) => {
+    MirrorManager.sendTouch(cmd);
+  });
+  ipcMain.on(IPC_CHANNELS.MIRROR_INPUT_SCROLL, (_event, cmd: ScrollInputCommand) => {
+    MirrorManager.sendScroll(cmd);
+  });
+  ipcMain.on(IPC_CHANNELS.MIRROR_INPUT_KEY, (_event, cmd: KeyInputCommand) => {
+    MirrorManager.sendKey(cmd);
+  });
+  ipcMain.handle(IPC_CHANNELS.MIRROR_ANDROID_KEY, async (_event, deviceId: string, key: AndroidKeyCode) =>
+    MirrorManager.pressAndroidKey(str(deviceId), key)
+  );
+  ipcMain.handle(IPC_CHANNELS.MIRROR_ROTATE, async (_event, deviceId: string) =>
+    MirrorManager.rotateDevice(str(deviceId))
+  );
+  ipcMain.handle(IPC_CHANNELS.MIRROR_EXPAND_NOTIFICATIONS, async (_event, deviceId: string) =>
+    MirrorManager.expandNotifications(str(deviceId))
+  );
+  ipcMain.handle(IPC_CHANNELS.MIRROR_CLIPBOARD_TO_DEVICE, async (_event, deviceId: string, text: string, paste = false) =>
+    MirrorManager.syncClipboardToDevice(str(deviceId), str(text), Boolean(paste))
+  );
+  ipcMain.handle(IPC_CHANNELS.MIRROR_INSTALL_APK, async (_event, deviceId: string, localPath: string) => {
+    if (!localPath || !fs.existsSync(localPath)) {
+      throw new Error(`APK file not found: ${localPath}`);
+    }
+    return MirrorManager.installApk(str(deviceId), localPath);
+  });
+  ipcMain.handle(IPC_CHANNELS.MIRROR_PUSH_FILE, async (_event, deviceId: string, localPath: string, remotePath: string) => {
+    if (!localPath || !fs.existsSync(localPath)) {
+      throw new Error(`Local file not found: ${localPath}`);
+    }
+    return MirrorManager.pushFile(str(deviceId), localPath, str(remotePath));
+  });
+  ipcMain.handle(IPC_CHANNELS.MIRROR_PULL_FILE, async (_event, deviceId: string, remotePath: string) => {
+    const remote = str(remotePath);
+    const saveRes = await dialog.showSaveDialog(mainWindow, {
+      title: 'Save Pulled Device File',
+      defaultPath: path.basename(remote) || 'pulled-file'
+    });
+    if (saveRes.canceled || !saveRes.filePath) return { canceled: true };
+    const result = await MirrorManager.pullFile(str(deviceId), remote, saveRes.filePath);
+    return { canceled: false, result };
+  });
+  ipcMain.handle(
+    IPC_CHANNELS.MIRROR_SAVE_BINARY,
+    async (
+      _event,
+      payload: {
+        readonly defaultName: string;
+        readonly filters?: Array<{ name: string; extensions: string[] }>;
+        readonly data: Uint8Array;
+      }
+    ) => {
+      const saveRes = await dialog.showSaveDialog(mainWindow, {
+        title: 'Save Mirror Capture',
+        defaultPath: payload.defaultName || 'capture.bin',
+        ...(payload.filters ? { filters: payload.filters } : {})
+      });
+      if (saveRes.canceled || !saveRes.filePath) return { canceled: true };
+      await fs.promises.writeFile(saveRes.filePath, Buffer.from(payload.data));
+      return { canceled: false, path: saveRes.filePath };
+    }
+  );
+  ipcMain.handle(IPC_CHANNELS.MIRROR_LOGCAT_READ, async (_event, deviceId: string, filter?: LogcatFilter) =>
+    MirrorManager.readLogs(str(deviceId), filter)
+  );
+  ipcMain.handle(IPC_CHANNELS.MIRROR_LOGCAT_START, async (_event, deviceId: string) => {
+    MirrorManager.startLogcat(str(deviceId));
+  });
+  ipcMain.handle(IPC_CHANNELS.MIRROR_LOGCAT_STOP, async (_event, deviceId: string) => {
+    MirrorManager.stopLogcat(str(deviceId));
+  });
+  ipcMain.handle(IPC_CHANNELS.MIRROR_POPOUT_OPEN, async (_event, deviceId: string, title: string) =>
+    openMirrorPopout(str(deviceId), str(title))
+  );
+  ipcMain.handle(IPC_CHANNELS.MIRROR_POPOUT_CLOSE, async (_event, deviceId: string) => closeMirrorPopout(str(deviceId)));
+  ipcMain.handle(IPC_CHANNELS.MIRROR_POPOUT_LIST, async () => poppedOutDevices());
+  ipcMain.handle(IPC_CHANNELS.MIRROR_COPY_IMAGE, async (_event, data: Uint8Array) => {
+    const img = nativeImage.createFromBuffer(Buffer.from(data));
+    if (img.isEmpty()) throw new Error('Could not read the screenshot image');
+    clipboard.writeImage(img);
+  });
+  ipcMain.handle(IPC_CHANNELS.MIRROR_SHELL, async (_event, deviceId: string, command: string) =>
+    MirrorManager.runShell(str(deviceId), str(command))
+  );
+
+  ipcMain.handle(IPC_CHANNELS.MCP_GET_STATUS, async () => McpService.getStatus());
+  ipcMain.handle(
+    IPC_CHANNELS.MCP_UPDATE_CONFIG,
+    async (_event, patch: { enabled?: boolean; port?: number; bearerToken?: string }) => McpService.updateConfig(patch || {})
+  );
+  ipcMain.handle(IPC_CHANNELS.MCP_SET_PAUSED, async (_event, paused: boolean) =>
+    McpService.safetyPolicy.setPaused(Boolean(paused))
+  );
+  ipcMain.handle(IPC_CHANNELS.MCP_SET_SENSITIVE_GATE, async (_event, enabled: boolean) =>
+    McpService.safetyPolicy.setSensitiveGateEnabled(Boolean(enabled))
+  );
+  ipcMain.handle(IPC_CHANNELS.MCP_SET_RECORDING, async (_event, active: boolean) =>
+    active ? McpService.safetyPolicy.startRecording() : McpService.safetyPolicy.stopRecording()
+  );
+  ipcMain.handle(IPC_CHANNELS.MCP_EXPORT_RECORDING, async (_event, format: 'json' | 'ts') => {
+    const content =
+      format === 'ts'
+        ? McpService.safetyPolicy.exportRecordingAsTypeScript(McpService.getStatus().url)
+        : McpService.safetyPolicy.exportRecordingAsJson();
+    const saveRes = await dialog.showSaveDialog(mainWindow, {
+      title: format === 'ts' ? 'Export Replay Script' : 'Export Action Recording',
+      defaultPath: format === 'ts' ? 'neemo-replay.ts' : 'neemo-actions.json',
+      filters: [{ name: format === 'ts' ? 'TypeScript' : 'JSON', extensions: [format === 'ts' ? 'ts' : 'json'] }]
+    });
+    if (saveRes.canceled || !saveRes.filePath) {
+      return { canceled: true, content };
+    }
+    await fs.promises.writeFile(saveRes.filePath, content, 'utf8');
+    return { canceled: false, path: saveRes.filePath, content };
+  });
+  ipcMain.handle(IPC_CHANNELS.MCP_CLEAR_RECORDS, async () => {
+    McpService.clearRecords();
+  });
+  ipcMain.handle(IPC_CHANNELS.MCP_GET_RECORDS, async () => McpService.getRecords());
+  ipcMain.handle(IPC_CHANNELS.MCP_RESOLVE_APPROVAL, async (_event, approvalId: string, approved: boolean) =>
+    McpService.safetyPolicy.resolveApproval(str(approvalId), Boolean(approved))
+  );
+  ipcMain.handle(IPC_CHANNELS.MCP_LIST_TOOLS, async () => McpService.listTools());
+
   ipcMain.handle(IPC_CHANNELS.TUNNEL_GET_STATUS, async (_event, refresh?: boolean) =>
     refresh ? PortForwardingService.refreshTunnelAccount() : PortForwardingService.getTunnelStatus()
   );
@@ -517,6 +705,17 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
   ipcMain.handle(IPC_CHANNELS.SETTINGS_SAVE, async (_event, partial: Partial<AppSettings>) => {
     const updated = StorageService.updateSettings(partial);
     if (partial.theme) ChromiumBrowserManager.applyTheme(updated.theme);
+    if (
+      partial.mcpEnabled !== undefined ||
+      partial.mcpPort !== undefined ||
+      partial.mcpBearerToken !== undefined
+    ) {
+      void McpService.updateConfig({
+        ...(partial.mcpEnabled !== undefined ? { enabled: partial.mcpEnabled } : {}),
+        ...(partial.mcpPort !== undefined ? { port: partial.mcpPort } : {}),
+        ...(partial.mcpBearerToken !== undefined ? { bearerToken: partial.mcpBearerToken } : {})
+      });
+    }
     return updated;
   });
 

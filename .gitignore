@@ -11,6 +11,8 @@ release/
 # Get it with: powershell -ExecutionPolicy Bypass -File tools\get-tunnel-cli.ps1
 bin/*
 !bin/README.md
+!bin/devicemirror-server.jar
+!bin/neemo-mcp-bridge.mjs
 
 # Logs
 *.log

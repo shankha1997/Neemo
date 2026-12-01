@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import { IPC_CHANNELS } from '../shared/ipc-events';
 import { exposeWindowControls } from './window-controls';
 import {
@@ -25,6 +25,34 @@ import {
   DeviceRunState,
   MobileDevAction
 } from '../shared/types';
+import type {
+  AgentApprovalRequest,
+  AgentPolicyState,
+  AgentVisualEffect,
+  AndroidKeyCode,
+  KeyInputCommand,
+  LiveSnapshotReply,
+  LiveSnapshotRequest,
+  LogcatEntry,
+  LogcatFilter,
+  McpServerStatus,
+  McpToolInvocationRecord,
+  MirrorDeviceInfo,
+  MirrorSessionConfigInput,
+  ScreenshotImage,
+  ScrollInputCommand,
+  StreamMetrics,
+  StreamSessionState,
+  TouchInputCommand,
+  TransferResult
+} from '../shared/mirror-types';
+
+// Forward main-process MessageChannelMain video/audio ports cleanly into the page world.
+ipcRenderer.on(IPC_CHANNELS.MIRROR_FRAME_PORT, (event, deviceId: string) => {
+  const port = event.ports[0];
+  if (!port) return;
+  window.postMessage({ __neemoMirrorFramePort: true, deviceId }, '*', [port]);
+});
 
 function subscribe<T>(channel: string, callback: (payload: T) => void): () => void {
   const listener = (_event: unknown, payload: T) => callback(payload);
@@ -122,6 +150,89 @@ export const projectHubAPI = {
     ipcRenderer.invoke(IPC_CHANNELS.DEVICES_DEV_ACTION, projectId, action),
   getDeviceRuns: (projectId?: string): Promise<DeviceRunState[]> => ipcRenderer.invoke(IPC_CHANNELS.DEVICES_RUN_GET, projectId),
 
+  // Device Mirror
+  mirrorStart: (config: MirrorSessionConfigInput): Promise<StreamSessionState> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MIRROR_START, config),
+  mirrorStop: (deviceId: string): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MIRROR_STOP, deviceId),
+  mirrorAttachPort: (deviceId: string): Promise<boolean> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MIRROR_ATTACH_PORT, deviceId),
+  mirrorSetBitrate: (deviceId: string, bitrateMbps: number): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MIRROR_BITRATE, deviceId, bitrateMbps),
+  mirrorRequestKeyframe: (deviceId: string): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MIRROR_KEYFRAME, deviceId),
+  mirrorScreenshot: (deviceId: string): Promise<ScreenshotImage> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MIRROR_SCREENSHOT, deviceId),
+  mirrorGetSessions: (): Promise<StreamSessionState[]> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MIRROR_GET_SESSIONS),
+  mirrorGetDeviceDetails: (deviceId: string): Promise<MirrorDeviceInfo> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MIRROR_DEVICE_DETAILS, deviceId),
+  mirrorSendTouch: (cmd: TouchInputCommand): void =>
+    ipcRenderer.send(IPC_CHANNELS.MIRROR_INPUT_TOUCH, cmd),
+  mirrorSendScroll: (cmd: ScrollInputCommand): void =>
+    ipcRenderer.send(IPC_CHANNELS.MIRROR_INPUT_SCROLL, cmd),
+  mirrorSendKey: (cmd: KeyInputCommand): void =>
+    ipcRenderer.send(IPC_CHANNELS.MIRROR_INPUT_KEY, cmd),
+  mirrorPressAndroidKey: (deviceId: string, key: AndroidKeyCode): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MIRROR_ANDROID_KEY, deviceId, key),
+  mirrorRotate: (deviceId: string): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MIRROR_ROTATE, deviceId),
+  mirrorExpandNotifications: (deviceId: string): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MIRROR_EXPAND_NOTIFICATIONS, deviceId),
+  mirrorClipboardToDevice: (deviceId: string, text: string, paste = false): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MIRROR_CLIPBOARD_TO_DEVICE, deviceId, text, paste),
+  mirrorInstallApk: (deviceId: string, localPath: string): Promise<TransferResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MIRROR_INSTALL_APK, deviceId, localPath),
+  mirrorPushFile: (deviceId: string, localPath: string, remotePath: string): Promise<TransferResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MIRROR_PUSH_FILE, deviceId, localPath, remotePath),
+  mirrorPullFile: (deviceId: string, remotePath: string): Promise<{ canceled: boolean; result?: TransferResult }> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MIRROR_PULL_FILE, deviceId, remotePath),
+  mirrorSaveBinary: (payload: {
+    defaultName: string;
+    filters?: Array<{ name: string; extensions: string[] }>;
+    data: Uint8Array;
+  }): Promise<{ canceled: boolean; path?: string }> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MIRROR_SAVE_BINARY, payload),
+  mirrorReadLogcat: (deviceId: string, filter?: LogcatFilter): Promise<readonly LogcatEntry[]> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MIRROR_LOGCAT_READ, deviceId, filter),
+  mirrorStartLogcat: (deviceId: string): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MIRROR_LOGCAT_START, deviceId),
+  mirrorStopLogcat: (deviceId: string): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MIRROR_LOGCAT_STOP, deviceId),
+  mirrorShell: (deviceId: string, command: string): Promise<string> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MIRROR_SHELL, deviceId, command),
+  mirrorPopOut: (deviceId: string, title: string): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MIRROR_POPOUT_OPEN, deviceId, title),
+  mirrorClosePopOut: (deviceId: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.MIRROR_POPOUT_CLOSE, deviceId),
+  mirrorGetPopOuts: (): Promise<string[]> => ipcRenderer.invoke(IPC_CHANNELS.MIRROR_POPOUT_LIST),
+  mirrorCopyImage: (data: Uint8Array): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.MIRROR_COPY_IMAGE, data),
+  onMirrorPopOuts: (cb: (deviceIds: string[]) => void) => subscribe(IPC_CHANNELS.EVENT_MIRROR_POPOUTS, cb),
+  mirrorReplySnapshot: (reply: LiveSnapshotReply): void =>
+    ipcRenderer.send(IPC_CHANNELS.MIRROR_LIVE_SNAPSHOT_REPLY, reply),
+  getPathForDroppedFile: (file: File): string => webUtils.getPathForFile(file),
+
+  // Embedded MCP server & AI Agents
+  mcpGetStatus: (): Promise<McpServerStatus> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MCP_GET_STATUS),
+  mcpUpdateConfig: (patch: { enabled?: boolean; port?: number; bearerToken?: string }): Promise<McpServerStatus> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MCP_UPDATE_CONFIG, patch),
+  mcpSetPaused: (paused: boolean): Promise<AgentPolicyState> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MCP_SET_PAUSED, paused),
+  mcpSetSensitiveGate: (enabled: boolean): Promise<AgentPolicyState> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MCP_SET_SENSITIVE_GATE, enabled),
+  mcpSetRecording: (active: boolean): Promise<AgentPolicyState> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MCP_SET_RECORDING, active),
+  mcpExportRecording: (format: 'json' | 'ts'): Promise<{ canceled: boolean; path?: string; content: string }> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MCP_EXPORT_RECORDING, format),
+  mcpClearRecords: (): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MCP_CLEAR_RECORDS),
+  mcpGetRecords: (): Promise<readonly McpToolInvocationRecord[]> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MCP_GET_RECORDS),
+  mcpResolveApproval: (approvalId: string, approved: boolean): Promise<boolean> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MCP_RESOLVE_APPROVAL, approvalId, approved),
+  mcpListTools: (): Promise<ReadonlyArray<{ name: string; description: string; inputSchema: unknown }>> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MCP_LIST_TOOLS),
+
   // Terminal output
   getLogs: (projectId?: string): Promise<LogEntry[]> => ipcRenderer.invoke(IPC_CHANNELS.LOGS_GET_BY_PROJECT, projectId),
   clearLogs: (projectId?: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.LOGS_CLEAR_BY_PROJECT, projectId),
@@ -141,7 +252,27 @@ export const projectHubAPI = {
   onBrowserSession: (cb: (info: BrowserSessionInfo) => void) => subscribe(IPC_CHANNELS.EVENT_BROWSER_SESSION, cb),
   onSettingsChanged: (cb: (settings: AppSettings) => void) => subscribe(IPC_CHANNELS.EVENT_SETTINGS_CHANGED, cb),
   onScanProgress: (cb: (data: { currentPath: string; discoveredCount: number }) => void) =>
-    subscribe(IPC_CHANNELS.EVENT_SCAN_PROGRESS, cb)
+    subscribe(IPC_CHANNELS.EVENT_SCAN_PROGRESS, cb),
+  onMirrorState: (cb: (state: StreamSessionState) => void) => subscribe(IPC_CHANNELS.EVENT_MIRROR_STATE, cb),
+  onMirrorMetrics: (cb: (metrics: StreamMetrics) => void) => subscribe(IPC_CHANNELS.EVENT_MIRROR_METRICS, cb),
+  onMirrorClipboard: (cb: (payload: { deviceId: string; text: string }) => void) =>
+    subscribe(IPC_CHANNELS.EVENT_MIRROR_CLIPBOARD, cb),
+  onMirrorLogcat: (cb: (payload: { deviceId: string; entry: LogcatEntry }) => void) =>
+    subscribe(IPC_CHANNELS.EVENT_MIRROR_LOGCAT, cb),
+  onMirrorSnapshotRequest: (cb: (req: LiveSnapshotRequest) => void) =>
+    subscribe(IPC_CHANNELS.MIRROR_REQUEST_LIVE_SNAPSHOT, cb),
+  onMcpInvocation: (cb: (record: McpToolInvocationRecord) => void) =>
+    subscribe(IPC_CHANNELS.EVENT_MCP_INVOCATION, cb),
+  onMcpVisualEffect: (cb: (effect: AgentVisualEffect) => void) =>
+    subscribe(IPC_CHANNELS.EVENT_MCP_VISUAL_EFFECT, cb),
+  onMcpApprovalRequested: (cb: (req: AgentApprovalRequest) => void) =>
+    subscribe(IPC_CHANNELS.EVENT_MCP_APPROVAL_REQUESTED, cb),
+  onMcpApprovalResolved: (cb: (payload: { approvalId: string; approved: boolean }) => void) =>
+    subscribe(IPC_CHANNELS.EVENT_MCP_APPROVAL_RESOLVED, cb),
+  onMcpPolicyChanged: (cb: (policy: AgentPolicyState) => void) =>
+    subscribe(IPC_CHANNELS.EVENT_MCP_POLICY_CHANGED, cb),
+  onMcpStatus: (cb: (status: McpServerStatus) => void) =>
+    subscribe(IPC_CHANNELS.EVENT_MCP_STATUS, cb)
 };
 
 contextBridge.exposeInMainWorld('projectHubAPI', projectHubAPI);

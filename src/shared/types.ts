@@ -176,6 +176,10 @@ export interface AppSettings {
   defaultForwardMode: 'localhost' | 'lan';
   /** Open the Neemo browser automatically once a frontend dev server starts listening */
   openBrowserOnStart?: boolean;
+  /** Embedded MCP server settings for connecting external AI tools to Neemo */
+  mcpEnabled?: boolean;
+  mcpPort?: number;
+  mcpBearerToken?: string;
   projectOverrides: Record<string, ProjectOverrideConfig>;
   windowBounds: {
     width: number;

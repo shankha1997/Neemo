@@ -1,13 +1,15 @@
 import React from 'react';
-import { LayoutDashboard, Boxes, Cable, ScrollText, Settings, FolderOpen, ChevronRight } from 'lucide-react';
+import { LayoutDashboard, Boxes, Cable, ScrollText, Settings, FolderOpen, ChevronRight, Bot, Plug } from 'lucide-react';
 import { useProjectHub, View } from '../../context/ProjectHubContext';
 import { LogoMark } from '../../assets/Logo';
 import { folderName, projectName, projectPort } from '../../lib/format';
+import { setConnectModalOpen, useMcpState } from '../../store/mcp';
 
-type NavName = 'overview' | 'projects' | 'ports' | 'logs' | 'settings';
+type NavName = 'overview' | 'projects' | 'ports' | 'logs' | 'mcp' | 'settings';
 
 export const Sidebar: React.FC = () => {
   const { view, navigate, projects, settings, selectDirectory, openProject, portForwards } = useProjectHub();
+  const mcp = useMcpState();
 
   const live = projects.filter(p => p.status === 'running' || p.status === 'starting' || p.status === 'stopping');
   const activeName: string = view.name === 'project' ? 'projects' : view.name;
@@ -17,6 +19,7 @@ export const Sidebar: React.FC = () => {
     { name: 'projects', label: 'Projects', icon: <Boxes size={17} />, count: projects.length },
     { name: 'ports', label: 'Ports & Sharing', icon: <Cable size={17} />, count: portForwards.length || undefined, live: portForwards.length > 0 },
     { name: 'logs', label: 'Output', icon: <ScrollText size={17} /> },
+    { name: 'mcp', label: 'AI Agents', icon: <Bot size={17} />, count: mcp.records.length || undefined, live: Boolean(mcp.status?.running) },
     { name: 'settings', label: 'Settings', icon: <Settings size={17} /> }
   ];
 
@@ -74,6 +77,16 @@ export const Sidebar: React.FC = () => {
       </div>
 
       <div className="sidebar__footer">
+        <button
+          type="button"
+          className="mcp-pill"
+          onClick={() => setConnectModalOpen(true)}
+          title={mcp.status?.running ? `MCP server listening at ${mcp.status.url}` : 'Configure AI MCP connection'}
+        >
+          <span className={`dot dot--${mcp.status?.running ? 'running' : 'stopped'}`} />
+          <span className="mcp-pill__label">{mcp.status?.running ? `MCP :${mcp.status.port}` : 'MCP Server'}</span>
+          <Plug size={12} className="mcp-pill__icon" />
+        </button>
         <button
           type="button"
           className="workspace-card"

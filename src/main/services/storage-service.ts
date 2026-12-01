@@ -19,6 +19,9 @@ const DEFAULT_SETTINGS: AppSettings = {
   portRangeEnd: 9999,
   defaultForwardMode: 'localhost',
   openBrowserOnStart: true,
+  mcpEnabled: true,
+  mcpPort: 3848,
+  mcpBearerToken: '',
   projectOverrides: {},
   windowBounds: {
     width: 1360,
