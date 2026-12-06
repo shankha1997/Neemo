@@ -1,21 +1,35 @@
-import React, { useMemo, useState } from 'react';
-import { CircleCheck, CircleX, ExternalLink, Globe, Laptop, Power, Search, Share2, Wifi } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ExternalLink, Plug, Power, RefreshCw, Share2 } from 'lucide-react';
 import { useProjectHub } from '../../context/ProjectHubContext';
 import { FrameworkIcon } from '../../assets/FrameworkIcons';
 import { projectName, projectPort } from '../../lib/format';
-import { Badge, Button, CopyButton, Dialog, Dropdown, EmptyState, IconButton, StatusPill } from '../ui';
+import { ProjectMetadata } from '../../../shared/types';
+import { Badge, Button, CopyButton, Dialog, EmptyState, IconButton, SearchInput, StatusPill, Switch } from '../ui';
 import { RunButton } from '../projects/projectActions';
+import { ShareSheet } from '../workspace/ShareSheet';
+import { isSystemProcess, processLabel } from './portInspector';
 
-type Lookup = { state: 'idle' } | { state: 'checking' } | { state: 'free'; port: number } | { state: 'busy'; port: number; pid?: number; name?: string; projectName?: string };
+type Listener = { port: number; pid: number; command: string; self: boolean };
+const REFRESH_MS = 4000;
 
 export const PortsView: React.FC = () => {
-  const { projects, portForwards, startPortForward, stopPortForward, openExternal, openProject, toast } = useProjectHub();
-  const live = useMemo(() => projects.filter(p => p.status === 'running' || p.status === 'starting'), [projects]);
-  const [portInput, setPortInput] = useState('');
-  const [lookup, setLookup] = useState<Lookup>({ state: 'idle' });
+  const { projects, portForwards, openExternal, openProject, toast } = useProjectHub();
+  const [listeners, setListeners] = useState<Listener[] | null>(null);
+  const [query, setQuery] = useState('');
+  const [showSystem, setShowSystem] = useState(false);
+  const [shareId, setShareId] = useState<string | null>(null);
   const [confirmKill, setConfirmKill] = useState<{ port: number; pid?: number; name?: string } | null>(null);
   const [killing, setKilling] = useState(false);
 
+  const refresh = async () => setListeners(await window.projectHubAPI.listListeningPorts());
+  // Live while the page is shown: netstat every few seconds, skipped while the window is hidden.
+  useEffect(() => {
+    refresh();
+    const t = setInterval(() => document.visibilityState === 'visible' && refresh(), REFRESH_MS);
+    return () => clearInterval(t);
+  }, []);
+
+  const live = useMemo(() => projects.filter(p => p.status === 'running' || p.status === 'starting' || p.status === 'stopping'), [projects]);
   const sortedAll = useMemo(() => [...projects].sort((a, b) => projectPort(a) - projectPort(b)), [projects]);
   const portOwners = useMemo(() => {
     const map = new Map<number, string[]>();
@@ -26,23 +40,19 @@ export const PortsView: React.FC = () => {
     return map;
   }, [projects]);
 
-  const runLookup = async (e?: React.FormEvent) => {
-    e?.preventDefault();
-    const port = Number(portInput);
-    if (!Number.isInteger(port) || port < 1 || port > 65535) {
-      toast('Enter a port between 1 and 65535', 'info');
-      return;
-    }
-    setLookup({ state: 'checking' });
-    const free = await window.projectHubAPI.checkPortAvailability(port);
-    if (free) {
-      setLookup({ state: 'free', port });
-      return;
-    }
-    const proc = await window.projectHubAPI.findPortProcess(port);
-    const owner = live.find(p => projectPort(p) === port);
-    setLookup({ state: 'busy', port, pid: proc?.pid, name: proc?.processName, projectName: owner ? projectName(owner) : undefined });
-  };
+  const q = query.trim().toLowerCase();
+  const rows = useMemo(
+    () =>
+      (listeners ?? [])
+        .map(l => ({ ...l, name: l.self ? 'Neemo' : processLabel(l.command, l.pid), project: live.find(p => projectPort(p) === l.port) }))
+        .filter(r => showSystem || r.project || !isSystemProcess(r.command, r.pid))
+        .filter(r => !q || String(r.port).startsWith(q) || r.name.toLowerCase().includes(q) || (r.project && projectName(r.project).toLowerCase().includes(q)))
+        .sort((a, b) => Number(!!b.project) - Number(!!a.project) || a.port - b.port),
+    [listeners, live, showSystem, q]
+  );
+  const askedPort = /^\d{1,5}$/.test(q) && Number(q) <= 65535 ? Number(q) : null;
+  const askedFree = askedPort !== null && listeners !== null && !listeners.some(l => l.port === askedPort);
+  const shareProject = shareId ? projects.find(p => p.id === shareId) : undefined;
 
   const kill = async () => {
     if (!confirmKill) return;
@@ -50,105 +60,125 @@ export const PortsView: React.FC = () => {
     const res = await window.projectHubAPI.killPortProcess(confirmKill.port);
     setKilling(false);
     setConfirmKill(null);
-    if (res.success) {
-      toast(`Port ${confirmKill.port} is free now`, 'success');
-      setLookup({ state: 'free', port: confirmKill.port });
-    } else {
-      toast(res.error || `Could not free port ${confirmKill.port}`, 'error');
-    }
+    if (res.success) toast(`Port ${confirmKill.port} is free now`, 'success');
+    else toast(res.error || `Could not free port ${confirmKill.port}`, 'error');
+    refresh();
+  };
+
+  const shareCell = (p: ProjectMetadata) => {
+    const fwd = portForwards.find(f => f.projectId === p.id && f.isActive);
+    const url = fwd ? fwd.publicUrl || fwd.networkUrl || fwd.localUrl : '';
+    return fwd ? (
+      <span className="row" style={{ gap: 6 }}>
+        <Badge tone="success">{fwd.mode === 'public' ? 'Public' : fwd.mode === 'lan' ? 'LAN' : 'Local'}</Badge>
+        <span className="mono truncate" style={{ maxWidth: 220, fontSize: 'var(--text-xs)' }} title={url}>
+          {url}
+        </span>
+        <CopyButton size="xs" text={url} label="Copy link" />
+        <IconButton label="Open shared link" size="sm" onClick={() => openExternal(url)}>
+          <ExternalLink size={14} />
+        </IconButton>
+      </span>
+    ) : (
+      <span className="subtle" style={{ fontSize: 'var(--text-xs)' }}>
+        Not shared
+      </span>
+    );
   };
 
   return (
     <div className="page">
       <div className="page__header">
         <div>
-          <h1 className="page__title">Ports & Sharing</h1>
-          <p className="page__subtitle">See what is listening, share dev servers with other devices and free stuck ports.</p>
+          <h1 className="page__title">Port inspector</h1>
+          <p className="page__subtitle">Every port listening on this PC, which program holds it, and which project it belongs to.</p>
         </div>
       </div>
 
       <section>
         <div className="section__header">
-          <h2 className="section__title">Running dev servers</h2>
-          <span className="section__hint">{live.length ? `${live.length} listening` : 'none running'}</span>
+          <h2 className="section__title">Listening now</h2>
+          <span className="section__hint">{listeners ? `${rows.length} shown · updates every few seconds` : 'Reading ports…'}</span>
+          <div className="row section__end" style={{ gap: 10 }}>
+            <SearchInput size="sm" value={query} onChange={setQuery} placeholder="Port, program or project" />
+            <Switch size="sm" checked={showSystem} onChange={setShowSystem} label="Windows services" />
+            <IconButton label="Refresh now" size="sm" onClick={refresh}>
+              <RefreshCw size={14} />
+            </IconButton>
+          </div>
         </div>
+        {askedFree && (
+          <div className="callout" style={{ marginBottom: 10 }}>
+            <Plug size={15} className="text-success" />
+            <span>
+              Port <strong className="mono">{askedPort}</strong> is free.
+              {portOwners.get(askedPort!) && ` It is the port of ${portOwners.get(askedPort!)!.join(', ')}.`}
+            </span>
+          </div>
+        )}
         <div className="card" style={{ overflow: 'hidden' }}>
-          {live.length === 0 ? (
-            <EmptyState icon={<Share2 size={22} />} title="No dev servers running" text="Start a project to share it on your network or through a public dev tunnel." />
+          {listeners && rows.length === 0 ? (
+            <EmptyState icon={<Plug size={22} />} title={q ? 'No matching ports' : 'Nothing listening'} text={q ? 'Try another port, program or project name.' : 'No dev servers or other programs are listening right now.'} />
           ) : (
             <table className="table">
               <thead>
                 <tr>
-                  <th>Project</th>
                   <th>Port</th>
-                  <th>Status</th>
+                  <th>Program</th>
+                  <th>Project</th>
                   <th>Sharing</th>
                   <th style={{ textAlign: 'right' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {live.map(p => {
-                  const fwd = portForwards.find(f => f.projectId === p.id && f.isActive);
-                  const shareUrl = fwd ? fwd.publicUrl || fwd.networkUrl || fwd.localUrl : '';
+                {rows.map(r => {
+                  const p = r.project;
+                  const wanted = !p ? portOwners.get(r.port) : undefined;
                   return (
-                    <tr key={p.id}>
+                    <tr key={r.port}>
                       <td>
-                        <button type="button" className="row" style={{ gap: 10 }} onClick={() => openProject(p.id, 'sharing')}>
-                          <span className="fw-tile fw-tile--sm">
-                            <FrameworkIcon framework={p.framework} size={15} />
-                          </span>
-                          <span style={{ fontWeight: 600 }}>{projectName(p)}</span>
-                        </button>
+                        <span className={`port-chip${p ? ' port-chip--live' : ''}`}>:{r.port}</span>
+                      </td>
+                      <td title={r.command || undefined}>
+                        <span style={{ fontWeight: 500 }}>{r.name}</span>
+                        <span className="subtle mono" style={{ marginLeft: 8, fontSize: 'var(--text-2xs)' }}>
+                          PID {r.pid}
+                        </span>
                       </td>
                       <td>
-                        <span className="port-chip port-chip--live">:{projectPort(p)}</span>
-                        {p.pid && <span className="subtle mono" style={{ marginLeft: 8, fontSize: 'var(--text-2xs)' }}>PID {p.pid}</span>}
-                      </td>
-                      <td>
-                        <StatusPill status={p.status} />
-                      </td>
-                      <td>
-                        {fwd ? (
-                          <span className="row" style={{ gap: 6 }}>
-                            <Badge tone="success">{fwd.mode === 'public' ? 'Public' : fwd.mode === 'lan' ? 'LAN' : 'Local'}</Badge>
-                            <span className="mono truncate" style={{ maxWidth: 260, fontSize: 'var(--text-xs)' }} title={shareUrl}>
-                              {shareUrl}
+                        {p ? (
+                          <button type="button" className="row" style={{ gap: 8 }} onClick={() => openProject(p.id)}>
+                            <span className="fw-tile fw-tile--sm">
+                              <FrameworkIcon framework={p.framework} size={15} />
                             </span>
-                            <CopyButton size="xs" text={shareUrl} label="Copy link" />
-                          </span>
+                            <span style={{ fontWeight: 600 }}>{projectName(p)}</span>
+                            <StatusPill status={p.status} />
+                          </button>
+                        ) : wanted ? (
+                          <Badge tone="warning" title="A project wants this port but something else holds it">
+                            blocks {wanted.join(', ')}
+                          </Badge>
                         ) : (
                           <span className="subtle" style={{ fontSize: 'var(--text-xs)' }}>
-                            Not shared
+                            —
                           </span>
                         )}
                       </td>
+                      <td>{p ? shareCell(p) : null}</td>
                       <td>
                         <div className="table__actions">
-                          {fwd ? (
+                          {p ? (
                             <>
-                              <IconButton label="Open shared link" size="sm" onClick={() => openExternal(shareUrl)}>
-                                <ExternalLink size={14} />
-                              </IconButton>
-                              <Button size="sm" variant="ghost" onClick={() => stopPortForward(p.id)}>
-                                Stop sharing
+                              <Button size="sm" variant="secondary" icon={<Share2 size={13} />} onClick={() => setShareId(p.id)}>
+                                Share
                               </Button>
+                              <RunButton project={p} variant="quiet" />
                             </>
-                          ) : (
-                            <Dropdown
-                              items={[
-                                { key: 'lan', label: 'Share on local network', description: 'Phones and laptops on the same Wi-Fi', icon: <Wifi size={15} />, onSelect: () => startPortForward(p.id, 'lan') },
-                                { key: 'public', label: 'Create public link', description: 'Built-in dev tunnel (GitHub sign-in)', icon: <Globe size={15} />, onSelect: () => startPortForward(p.id, 'public') },
-                                { key: 'local', label: 'Forward to another local port', icon: <Laptop size={15} />, onSelect: () => startPortForward(p.id, 'localhost') }
-                              ]}
-                            >
-                              {props => (
-                                <Button size="sm" variant="secondary" icon={<Share2 size={13} />} {...props}>
-                                  Share
-                                </Button>
-                              )}
-                            </Dropdown>
+                          ) : r.self ? null : (
+                            <Button size="sm" variant="ghost" icon={<Power size={13} />} onClick={() => setConfirmKill({ port: r.port, pid: r.pid, name: r.name })}>
+                              Free
+                            </Button>
                           )}
-                          <RunButton project={p} variant="quiet" />
                         </div>
                       </td>
                     </tr>
@@ -157,51 +187,6 @@ export const PortsView: React.FC = () => {
               </tbody>
             </table>
           )}
-        </div>
-      </section>
-
-      <section className="section">
-        <div className="section__header">
-          <h2 className="section__title">Port lookup</h2>
-          <span className="section__hint">Find out what is holding a port — and free it</span>
-        </div>
-        <div className="card">
-          <div className="card__body">
-            <form className="row" onSubmit={runLookup}>
-              <div className="search" style={{ width: 220 }}>
-                <Search size={14} className="search__icon" />
-                <input className="input input--mono" inputMode="numeric" placeholder="e.g. 4200" value={portInput} onChange={e => setPortInput(e.target.value.replace(/[^0-9]/g, ''))} />
-              </div>
-              <Button type="submit" variant="primary" loading={lookup.state === 'checking'}>
-                Check port
-              </Button>
-              <span className="subtle" style={{ fontSize: 'var(--text-xs)' }}>
-                Common: 3000 · 4200 · 5173 · 5000 · 8080
-              </span>
-            </form>
-            {lookup.state === 'free' && (
-              <div className="callout" style={{ marginTop: 14 }}>
-                <CircleCheck size={15} className="text-success" />
-                <span>
-                  Port <strong className="mono">{lookup.port}</strong> is free.
-                  {portOwners.get(lookup.port) && ` It is the preferred port of ${portOwners.get(lookup.port)!.join(', ')}.`}
-                </span>
-              </div>
-            )}
-            {lookup.state === 'busy' && (
-              <div className="callout callout--warning" style={{ marginTop: 14, alignItems: 'center' }}>
-                <CircleX size={15} />
-                <span className="grow">
-                  Port <strong className="mono">{lookup.port}</strong> is in use
-                  {lookup.projectName ? ` by ${lookup.projectName}` : lookup.name ? ` by ${lookup.name}` : ''}
-                  {lookup.pid ? ` (PID ${lookup.pid})` : ''}.
-                </span>
-                <Button size="sm" variant="danger" icon={<Power size={13} />} onClick={() => setConfirmKill({ port: lookup.port, pid: lookup.pid, name: lookup.name })}>
-                  Free this port
-                </Button>
-              </div>
-            )}
-          </div>
         </div>
       </section>
 
@@ -257,6 +242,8 @@ export const PortsView: React.FC = () => {
           )}
         </div>
       </section>
+
+      {shareProject && <ShareSheet project={shareProject} onClose={() => setShareId(null)} />}
 
       <Dialog
         open={!!confirmKill}

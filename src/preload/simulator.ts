@@ -67,6 +67,11 @@ const neemoSim = {
   listDownloads: (): Promise<{ items: DownloadEntry[]; directory: string }> => ipcRenderer.invoke(SIM_CHANNELS.DOWNLOADS_LIST),
   downloadAction: (action: DownloadAction, id?: string): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke(SIM_CHANNELS.DOWNLOADS_ACTION, { action, id }),
+  /** Screenshot of the visible page as a PNG data URL. */
+  capturePage: (): Promise<{ ok: boolean; dataUrl?: string; devtoolsDataUrl?: string; url?: string; error?: string }> => ipcRenderer.invoke(SIM_CHANNELS.CAPTURE_PAGE),
+  copyImage: (dataUrl: string): Promise<boolean> => ipcRenderer.invoke(SIM_CHANNELS.COPY_IMAGE, dataUrl),
+  saveImage: (dataUrl: string, name?: string): Promise<{ ok: boolean; path?: string; canceled?: boolean }> =>
+    ipcRenderer.invoke(SIM_CHANNELS.SAVE_IMAGE, { dataUrl, name }),
   on: (event: SimEvent, callback: (payload: any) => void): (() => void) => {
     const channel = EVENT_CHANNELS[event];
     const listener = (_e: unknown, payload: any) => callback(payload);

@@ -1,6 +1,8 @@
 import React, { useEffect } from 'react';
 import { MonitorSmartphone } from 'lucide-react';
 import { Toaster } from '../../layout/Toaster';
+import { McpApprovalDialog } from '../../mcp/McpApprovalDialog';
+import { McpConnectDialog } from '../../mcp/McpConnectDialog';
 import { WindowControls } from '../../ui/WindowControls';
 import { refreshDeviceDetails } from '../../../store/mirror';
 import { useDevices } from '../../../store/devices';
@@ -33,6 +35,9 @@ export const MirrorPopout: React.FC<{ deviceId: string }> = ({ deviceId }) => {
       <div className="mirror-popout__body">
         <DeviceMirrorPanel devices={devices} lockedDeviceId={deviceId} />
       </div>
+      {/* An agent's approval prompt and the panel's MCP button must work in this window too. */}
+      <McpConnectDialog />
+      <McpApprovalDialog />
       <Toaster />
       <WindowControls />
     </div>

@@ -6,6 +6,7 @@ import { FrameworkIcon } from '../../assets/FrameworkIcons';
 import { frameworkLabel, projectName, projectPort, shortPath } from '../../lib/format';
 import { Button, Dropdown, IconButton, StatusPill, TimeAgo, Uptime, useContextMenu } from '../ui';
 import { RunButton, isLive, useProjectMenu } from './projectActions';
+import { CpuSparkline } from './CpuSparkline';
 
 /**
  * Cards and rows only re-render when their own project changes: they read the
@@ -67,6 +68,8 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: { projec
           ) : null}
         </div>
       </div>
+
+      {project.status === 'running' && <CpuSparkline projectId={project.id} />}
 
       {project.status === 'error' && project.errorMessage && (
         <div className="project-card__error">

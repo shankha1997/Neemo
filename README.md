@@ -18,7 +18,7 @@ debugs it in a built-in Chromium, **mirrors your Android phone live**, and lets
 
 [![CI](https://img.shields.io/github/actions/workflow/status/shankha1997/Neemo/ci.yml?branch=main&style=for-the-badge&label=CI&logo=githubactions&logoColor=white)](https://github.com/shankha1997/Neemo/actions/workflows/ci.yml)
 ![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=for-the-badge&logo=windows&logoColor=white)
-![MCP](https://img.shields.io/badge/MCP-29%20tools-E23744?style=for-the-badge&logo=modelcontextprotocol&logoColor=white)
+![MCP](https://img.shields.io/badge/MCP-54%20tools-E23744?style=for-the-badge&logo=modelcontextprotocol&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-mirror%20%40%20120fps-22B8A6?style=for-the-badge&logo=android&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/license-MIT-6C42C1?style=for-the-badge)](LICENSE)
 
@@ -38,11 +38,11 @@ debugs it in a built-in Chromium, **mirrors your Android phone live**, and lets
 
 <br>
 
-<img src="docs/stats.svg" alt="15+ frameworks detected and run · 120 fps Android mirroring · 29 MCP tools · 0 accounts, ads or telemetry" width="100%">
+<img src="docs/stats.svg" alt="15+ frameworks detected and run · 120 fps Android mirroring · 54 MCP tools · 0 accounts, ads or telemetry" width="100%">
 
 <br><br>
 
-<img src="docs/screenshots/overview.png" alt="Neemo's Overview screen: nine projects found, three dev servers running, with their ports and uptime" width="100%">
+<img src="docs/screenshots/overview.png" alt="Neemo's Home screen in the dark glass theme: three dev servers running with live CPU lines, and an activity feed of starts, stops and shared links" width="100%">
 
 </div>
 
@@ -52,10 +52,111 @@ debugs it in a built-in Chromium, **mirrors your Android phone live**, and lets
 
 ## ✨ What's new
 
-Two big additions turn Neemo from a project launcher into a full cockpit for web **and**
-mobile work, for you and for your AI agent.
+A fresh coat of glass, a dozen accent colours, and new pages for the things you used to
+open three other tools for.
 
 <br>
+
+<img src="docs/accents.svg" alt="Twelve two-colour gradient accents, each shown on a dark and a light panel, with a sample Start button and link taking on each one in turn" width="100%">
+
+<br><br>
+
+<table>
+<tr>
+<td width="33%" valign="top">
+
+#### 🎨 Glass UI + 12 gradient accents
+Translucent panels over a soft aurora, new type (Google Sans Flex + Urbanist), and
+twelve two-hue gradients in **Settings › Appearance**. Each has its own shades for dark
+and light, and every one is contrast-tested by the unit tests.
+
+</td>
+<td width="33%" valign="top">
+
+#### 🏠 Home with an activity feed
+Running servers with live CPU lines, quick start for favourites, and a feed of
+everything that happened since Neemo opened: starts, stops, crashes, servers found
+running and links shared.
+
+</td>
+<td width="33%" valign="top">
+
+#### 📜 One Logs stream
+Dev-server output, the page's console, failed requests and Neemo's own steps in a
+single time-ordered stream, with **Server · Console · Network · Neemo** filters.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+#### 🔌 Port inspector
+Every port listening on your PC: which program holds it, which project it belongs to,
+whether it is shared. **Free** a port in one click, and see when something else is
+blocking one of your projects.
+
+</td>
+<td valign="top">
+
+#### 📈 Resources
+CPU, memory and disk I/O for each running project's whole process tree, as live charts
+with now, average and peak.
+
+</td>
+<td valign="top">
+
+#### 🧪 API Client
+Send any request from the main process (no CORS): params, headers, form-data with
+files, raw JSON. Paste a cURL into the URL box to fill in the whole request.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+#### 📤 Share sheet
+One panel for a project's link: local, on your Wi-Fi with a **QR code** for your phone,
+or a public HTTPS link. It also shows which other machines are connected.
+
+</td>
+<td valign="top">
+
+#### 📱 Devices page
+Phones, tablets and emulators get their own page in the sidebar: pair, run any mobile
+project on a device, and mirror it beside the list.
+
+</td>
+<td valign="top">
+
+#### 🤖 54 MCP tools, zero setup
+The browser tools (`webview_click`, `webview_type`, `webview_eval`…) let agents test
+pages in the Neemo browser. Neemo also configures Claude Code, Cursor, VS Code, Grok
+Build and Antigravity for you.
+
+</td>
+</tr>
+</table>
+
+<br>
+
+<table>
+<tr>
+<td width="50%"><img width="440" src="docs/screenshots/accents.png" alt="Settings, Appearance: theme, the twelve gradient accent swatches with Aurora selected, and Reduce transparency"><br><sub><b>Appearance.</b> Pick a gradient. The whole app, aurora included, follows.</sub></td>
+<td width="50%"><img width="440" src="docs/screenshots/accent-light.png" alt="Home screen in the light theme with the Deep sea accent: blue to violet buttons and glow"><br><sub><b>Deep sea, light theme.</b> The same Home with a different accent.</sub></td>
+</tr>
+<tr>
+<td><img width="440" src="docs/screenshots/logs.png" alt="Logs tab of a project: dev-server output, console errors and failed requests in one stream with source filters"><br><sub><b>Logs.</b> Server, console and network failures in the order they happened.</sub></td>
+<td><img width="440" src="docs/screenshots/ports.png" alt="Port inspector listing ports, the program and PID holding each, the owning project, sharing state and actions"><br><sub><b>Port inspector.</b> Who holds which port, and the project it belongs to.</sub></td>
+</tr>
+<tr>
+<td><img width="440" src="docs/screenshots/resources.png" alt="Resources page with CPU, memory and disk I/O charts for each running project"><br><sub><b>Resources.</b> Five minutes of CPU, memory and disk I/O per project.</sub></td>
+<td><img width="440" src="docs/screenshots/sharing.png" alt="Share sheet for a project: local, network and public link options and the GitHub account"><br><sub><b>Share sheet.</b> One link per project: local, Wi-Fi with a QR code, or public.</sub></td>
+</tr>
+</table>
+
+<br>
+
+### And the two big ones
 
 <table>
 <tr>
@@ -82,12 +183,14 @@ project's terminal and logs. Over USB or Wi-Fi, with sound.
 
 ### 🤖 MCP server for AI agents
 
-Neemo runs a **Model Context Protocol** server on `127.0.0.1`. Point Claude Code,
-Cursor, VS Code Copilot or Google Antigravity at it and your agent can run your stack
-and test on a real phone.
+Neemo runs a **Model Context Protocol** server on `127.0.0.1` and wires it into Claude
+Code, Cursor, VS Code Copilot, Grok Build and Google Antigravity for you. Your agent can
+then run your stack, test the page and try the app on a real phone.
 
-- **29 tools**: start, stop and restart projects, read output, network requests and
-  console errors, forward ports, run on device
+- **54 tools**: find, start, stop and restart projects, read output, network requests
+  and console errors, forward ports, run on device
+- **Browser tools**: navigate, click, type, wait for, query and screenshot the page in
+  the Neemo browser (or an Android WebView), read matched CSS and focus state
 - **Android tools**: screenshot, UI tree, tap, swipe, scroll, type, keys, deep links,
   install and launch apps, wait for an element, logcat
 - **Kill switch** pauses every agent at once
@@ -95,7 +198,8 @@ and test on a real phone.
   click to approve
 - **Step recorder**: export what the agent did as JSON or a replayable TypeScript script
 - **Live activity feed** of every tool call, its arguments, result and timing
-- One-click config for each tool, plus a stdio bridge for stdio-only clients
+- **Zero setup**: global config, rules and tool approvals for each AI tool are written
+  on startup, and a stdio bridge launches Neemo on demand
 
 </td>
 </tr>
@@ -107,14 +211,14 @@ and test on a real phone.
 
 <br><br>
 
-<img src="docs/mcp.svg" alt="AI coding tools call Neemo's MCP server, which checks each call in a safety layer and runs it through 15 workspace tools and 14 Android tools" width="100%">
+<img src="docs/mcp.svg" alt="AI coding tools call Neemo's MCP server, which checks each call in a safety layer and runs it through 37 workspace and browser tools and 17 Android tools" width="100%">
 
 <br><br>
 
 <table>
 <tr>
-<td width="50%"><img width="440" src="docs/screenshots/mirror.png" alt="Devices tab of a React Native project: the Pixel emulator mirrored live in the right pane, with the hardware button rail beside it"><br><sub><b>Device Mirror.</b> The emulator's screen live in the Devices tab, with its hardware buttons beside it.</sub></td>
-<td width="50%"><img width="440" src="docs/screenshots/ai-agents.png" alt="AI Agents page: MCP server status, kill switch, sensitive screen gate, step recorder, the 29 tools and the live tool activity feed"><br><sub><b>AI Agents.</b> Server status, safety controls, the tool catalogue and every call an agent makes.</sub></td>
+<td width="50%"><img width="440" src="docs/screenshots/mirror.png" alt="Devices page: the Pixel emulator mirrored live in the right pane, with the hardware button rail beside it"><br><sub><b>Device Mirror.</b> The emulator's screen live on the Devices page, with its hardware buttons beside it.</sub></td>
+<td width="50%"><img width="440" src="docs/screenshots/ai-agents.png" alt="AI Agents page: MCP server status, all five AI tools connected, kill switch, sensitive screen gate, step recorder, the 54 tools and the live tool activity feed"><br><sub><b>AI Agents.</b> Server status, safety controls, the tool catalogue and every call an agent makes.</sub></td>
 </tr>
 </table>
 
@@ -177,17 +281,19 @@ for a public link.
 - Never moves a project to another port behind your back
 - If the port is busy you choose: **attach** to what is running, **start on a free port**
   Neemo suggests, or **stop the other process and start**
-- **Port lookup**: type a port, see which process holds it, free it
+- **Port inspector**: every listening port, the program and PID behind it, the project it
+  belongs to; free one in a click, search by port, program or project
 - One table of every project's port and fallbacks
 
 </td>
 <td valign="top">
 
 ### 🌐 Shares in two clicks
-- **Local network**: open the app from a phone or another PC on the same Wi-Fi, with no changes to your dev server's host settings
+- **Share sheet** with one link per project, from the project header or the Port inspector
+- **Local network**: open the app from a phone or another PC on the same Wi-Fi (scan the QR code), with no changes to your dev server's host settings
 - **Public link**: a temporary HTTPS address through a dev tunnel (sign in with GitHub once)
 - **Second local port**: mirror the app on another localhost port
-- Sharing stops when the project stops
+- See which other machines are connected; sharing stops when the project stops
 - A friendly offline screen instead of raw network errors
 
 </td>
@@ -221,26 +327,26 @@ for a public link.
 - Wireless debugging: pair by QR code or pairing code, connect by address, or switch a USB device to Wi-Fi
 - **Run on device** for React Native, Expo and Ionic / Capacitor
 - Reload, dev menu and React Native DevTools from the project header; inspect WebViews on the device
-- **Mirror** any ready device in the right pane of the Devices tab, or pop it out
+- **Mirror** any ready device in the right pane of the **Devices** page, or pop it out
 
 </td>
 <td valign="top">
 
-### 🤖 AI agents <sup>new</sup>
+### 🤖 AI agents
 - A built-in MCP server (Streamable HTTP + SSE), on by default, bound to `127.0.0.1` only
 - Optional bearer token, `Origin` checks against DNS rebinding, JSON-schema checked arguments
 - An **AI Agents** page: server status, tool catalogue, live call feed, kill switch, sensitive screen gate, step recorder
-- **Connect AI Tool** shows ready-to-copy config for Claude Code, Cursor, VS Code and Antigravity
+- **Setup All AI Tools** configures Claude Code, Cursor, VS Code, Grok Build and Antigravity globally, and pre-approves Neemo's tools; **Connect AI Tool** shows the config to copy
 
 </td>
 </tr>
 <tr>
 <td valign="top">
 
-### 🖥️ Output and console in one place
-- A terminal per project with clean, searchable output and an errors filter
+### 📜 Logs, output and resources
+- A **Logs** tab per project: dev-server output, the page's console, failed requests and Neemo's steps in one stream, filtered by source, searchable
 - An **Output** view that follows every running project at once
-- The page's console (logs, warnings, errors, exceptions) next to the network log
+- **Resources**: CPU, memory and disk I/O charts per project; CPU sparklines on running cards
 - Memory stays bounded however long a server runs
 
 </td>
@@ -250,8 +356,29 @@ for a public link.
 - Command palette (<kbd>Ctrl</kbd> <kbd>K</kbd>): type a project name to start, stop, open or inspect it
 - Per-project settings: ports, a custom command with a `{port}` placeholder, environment variables, the script to run
 - Optional **Start with Windows**
-- Dark and light themes that switch live across every window, colours from Zomato's Sushi design system
+- Dark and light glass themes that switch live across every window, colours from Zomato's Sushi design system
+- **12 gradient accents**, each contrast-checked in both themes; **Reduce transparency** for solid panels
 - Motion that stops when there is nothing to show, so an idle Neemo costs almost nothing
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 🧪 API Client
+- A Postman-style client built in: method, URL, params, headers, body (form-data with files, urlencoded, raw JSON/XML/text with Beautify)
+- Sent from Node, so no CORS, and any header goes out as written
+- Paste a cURL into the URL box, or import one with a live preview; copy any request back as cURL
+- Response as a JSON tree or raw text, headers, status, size, and a time split into prepare, waiting and download
+
+</td>
+<td valign="top">
+
+### 🏠 Home
+- What is running right now, with uptime, port and a live CPU line
+- An **activity feed** of starts, stops, crashes, servers found running and shared links
+- Quick start for your favourites and recent projects
+- Keyboard-first: everything is also in the command palette
 
 </td>
 </tr>
@@ -265,25 +392,17 @@ for a public link.
 
 <table>
 <tr>
-<td width="50%"><img width="440" src="docs/screenshots/projects.png" alt="Projects grid with running and stopped projects"><br><sub><b>Projects.</b> Everything Neemo found, with framework, folder, port and status.</sub></td>
-<td width="50%"><img width="440" src="docs/screenshots/browser.png" alt="The Neemo browser showing a web page with Chrome DevTools docked below"><br><sub><b>Neemo browser.</b> Your app with the real Chrome DevTools attached.</sub></td>
+<td width="50%"><img width="440" src="docs/screenshots/projects.png" alt="Projects grid with running and stopped projects, live CPU lines on the running ones"><br><sub><b>Projects.</b> Everything Neemo found, with framework, folder, port, status and CPU.</sub></td>
+<td width="50%"><img width="440" src="docs/screenshots/browser.png" alt="The Neemo browser showing a demo dashboard with error, warning and failed-request counters in the toolbar and Chrome DevTools docked below"><br><sub><b>Neemo browser.</b> Your app with the real Chrome DevTools attached, and live error counts in the toolbar.</sub></td>
 </tr>
 <tr>
-<td><img width="440" src="docs/screenshots/network.png" alt="Network tab with a request selected and its JSON response shown as a tree"><br><sub><b>Network.</b> Every request with headers, payload, response and timing.</sub></td>
-<td><img width="440" src="docs/screenshots/console.png" alt="Console tab listing logs, warnings and errors from the page"><br><sub><b>Console.</b> The page's logs, warnings and errors, kept across reloads.</sub></td>
-</tr>
-<tr>
-<td><img width="440" src="docs/screenshots/terminal.png" alt="Terminal tab with a dev server's output"><br><sub><b>Terminal.</b> The dev server's output, with Neemo's own steps marked.</sub></td>
-<td><img width="440" src="docs/screenshots/ports.png" alt="Ports and Sharing screen with running servers, port lookup and the project port table"><br><sub><b>Ports &amp; Sharing.</b> What is listening, who holds a port, and what each project uses.</sub></td>
-</tr>
-<tr>
-<td><img width="440" src="docs/screenshots/command-palette.png" alt="Command palette listing actions for a project"><br><sub><b>Command palette.</b> <kbd>Ctrl</kbd> <kbd>K</kbd>, then a few letters of a project name.</sub></td>
-<td><img width="440" src="docs/screenshots/overview-light.png" alt="Overview screen in the light theme"><br><sub><b>Light theme.</b> The same app when the sun is out.</sub></td>
+<td><img width="440" src="docs/screenshots/network.png" alt="Network tab with a POST request selected and its headers, payload and JSON response shown"><br><sub><b>Network.</b> Every request with headers, payload, response and timing.</sub></td>
+<td><img width="440" src="docs/screenshots/command-palette.png" alt="Command palette filtered to a project, listing its actions"><br><sub><b>Command palette.</b> <kbd>Ctrl</kbd> <kbd>K</kbd>, then a few letters of a project name.</sub></td>
 </tr>
 </table>
 
-<img src="docs/screenshots/sharing.png" alt="Sharing options for a project: local network, public link and second local port" width="100%">
-<div align="center"><sub><b>Share this app.</b> Local network, a public HTTPS link, or a second local port.</sub></div>
+<img src="docs/screenshots/overview-light.png" alt="Home screen in the light glass theme with the default Sushi red accent" width="100%">
+<div align="center"><sub><b>Light theme.</b> The same Home when the sun is out.</sub></div>
 
 <br>
 <img src="docs/divider.svg" width="100%" alt="">
@@ -293,8 +412,13 @@ for a public link.
 
 The MCP server starts with Neemo and listens on **`http://127.0.0.1:3848/mcp`**. The
 port, an optional bearer token and an on/off switch are in **Settings › AI Tools & MCP Server**.
-The easiest route is the **Connect AI Tool** button on the **AI Agents** page, which shows
-the exact config for each tool with your port and token filled in. By hand:
+**You usually have nothing to do:** on startup Neemo writes a global entry for Claude Code,
+Cursor, VS Code Copilot, Grok Build and Google Antigravity, plus a short rule telling the
+agent how to use it, and pre-approves Neemo's tools in Claude Code and the Cursor CLI. The
+entry points at a stdio bridge that launches Neemo on demand. **Setup All AI Tools** on
+the **AI Agents** page does the same at any time, and **Connect AI Tool** shows each
+config with your port and token filled in. Switch it off in Settings
+(*Auto-connect AI editors globally*). By hand:
 
 <details open>
 <summary><b>Claude Code</b></summary>
@@ -321,7 +445,8 @@ Paste into `~/.cursor/mcp.json`, `.mcp.json` (VS Code) or
 ```
 
 The legacy VS Code file `.vscode/mcp.json` uses `"servers"` with `"type": "http"`
-instead of `"mcpServers"`.
+instead of `"mcpServers"`. Grok Build keeps it as `[mcp_servers.neemo]` in
+`~/.grok/config.toml`; **Connect AI Tool › Grok Build** shows the TOML.
 </details>
 
 <details>
@@ -344,20 +469,33 @@ installed Neemo):
 </details>
 
 <details>
-<summary><b>All 29 tools</b></summary>
+<summary><b>All 54 tools</b></summary>
 
-| Workspace (15) | What it does |
+| Workspace (24) | What it does |
 |---|---|
+| `ensure_project`, `scan_projects` | Register any folder (even a brand-new one) or rescan; framework, command and port are detected |
 | `list_projects`, `get_project` | Every project with framework, status, port, URL and path |
-| `start_project`, `stop_project`, `restart_project` | Control a dev server |
+| `start_project` (`onConflict`), `run_only_project` | Start a dev server; on a busy port fail, use the suggested port or stop the other process |
+| `stop_project`, `restart_project`, `stop_all_projects` | Control dev servers |
 | `get_project_logs` | Recent dev-server output |
 | `get_network_requests`, `get_network_request_details` | Requests captured in the Neemo browser, with headers and bodies |
 | `get_console_logs` | The page's console messages and uncaught exceptions |
-| `open_project_browser` | Open or focus the Neemo browser for a project |
+| `open_project_browser`, `reload_project_browser`, `close_project_browser` | Drive the Neemo browser window |
 | `list_port_forwards`, `start_port_forward`, `stop_port_forward` | Localhost, LAN and public links |
+| `get_tunnel_status`, `start_tunnel_sign_in`, `cancel_tunnel_sign_in` | The GitHub sign-in behind public links |
 | `run_on_device`, `mobile_dev_action` | Build onto a phone; reload, dev menu, DevTools, inspect WebView |
 
-| Android (14) | What it does |
+| Browser & WebView (13) | What it does |
+|---|---|
+| `list_webviews` | Debuggable WebViews on Android devices |
+| `webview_navigate`, `webview_wait_for` | Go to a URL; wait until a CSS selector exists (and is visible) |
+| `webview_click`, `webview_type` | Click elements and type into fields |
+| `webview_query`, `webview_ancestors` | Find elements and their parents, with boxes and text |
+| `webview_matched_styles`, `webview_focus_state` | Which CSS rules apply and why; what has focus |
+| `webview_eval`, `webview_screenshot` | Run JavaScript in the page; capture it |
+| `webview_console`, `webview_network` | The page's console and requests |
+
+| Android (17) | What it does |
 |---|---|
 | `list_devices`, `get_device_state` | Devices, foreground app, orientation, battery |
 | `get_screenshot`, `get_ui_tree` | See the screen as an image or as UI elements |
@@ -365,6 +503,10 @@ installed Neemo):
 | `type_text`, `press_key` | Type into a field, send Android key codes |
 | `open_url`, `manage_app` | Deep links; launch, force-stop, clear data, install APK, list packages |
 | `wait_for_element`, `read_logs` | Wait for the UI to settle; filtered logcat |
+| `start_reverse_tether`, `stop_reverse_tether`, `get_reverse_tether_status` | Share the PC's internet with a USB phone through a local proxy (its proxy setting is restored after) |
+
+The browser tools work on the Neemo browser by project, or on an Android WebView with
+`deviceId`.
 </details>
 
 > [!TIP]
@@ -436,7 +578,7 @@ first launch, choose the folder that holds your projects.
 
 ### Mirror a phone
 
-1. Plug the phone in (or pair it over Wi-Fi from the **Devices** tab of a mobile project).
+1. Plug the phone in (or pair it over Wi-Fi on the **Devices** page).
 2. Press **Mirror** on the device row. The stream opens in the right pane.
 3. Pick resolution, codec, fps, bitrate and audio from the quality menu.
 
@@ -478,7 +620,7 @@ Everything else works without it. See [bin/README.md](bin/README.md) for the man
 npm run build:all
 ```
 
-Installers are written to `release/Neemo/`. The electron-builder configuration is the
+Installers are written to `release/Neemo/<version>/` (one folder per build; every installer build bumps the patch version first, so a new installer upgrades the installed Neemo in place). The electron-builder configuration is the
 `build` key in [package.json](package.json), and the installer pages and artwork live in
 [build/](build).
 
@@ -628,7 +770,8 @@ The suite runs in Node with Vitest and covers project discovery, framework detec
 port and process management, forwarding, the CDP recorder (by replaying recorded event
 sequences), the network and log stores, "Copy as" generators, tunnel and `adb` output
 parsing, the mirror stream (demuxing and the wire frame codec), the MCP server (protocol,
-schema checks, tools and safety policy) and more. Two tests bind fixed ports (49300 and
+schema checks, tools and safety policy), cURL import for the API Client, the contrast of
+every accent colour in both themes, and more. Two tests bind fixed ports (49300 and
 49310).
 
 <br>
@@ -658,7 +801,7 @@ would start with `src/main/services/port-manager.ts` and `process-manager.ts`.
 ## 🙏 Credits
 
 - Colour ramps from Zomato's Sushi design system ([`sushiweb`](https://www.npmjs.com/package/sushiweb))
-- [DM Sans](https://fonts.google.com/specimen/DM+Sans) by Colophon Foundry, under the SIL Open Font License
+- [Google Sans Flex](https://fonts.google.com/specimen/Google+Sans+Flex), [Urbanist](https://fonts.google.com/specimen/Urbanist) and [Open Sans](https://fonts.google.com/specimen/Open+Sans), under the SIL Open Font License
 - Icons by [Lucide](https://lucide.dev/)
 - Public links run on the Visual Studio Code dev tunnel CLI by Microsoft
 - AI agent support speaks the open [Model Context Protocol](https://modelcontextprotocol.io/)

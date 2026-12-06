@@ -134,6 +134,9 @@
   --tone-orange-soft: rgba(244, 162, 102, 0.15);
   --tone-teal: var(--sushi-teal-300);
   --tone-teal-soft: rgba(122, 205, 205, 0.14);
+  /* Chart series (validated: dataviz validate_palette, dark surface #1c1c1c) */
+  --chart-1: var(--sushi-blue-400);
+  --chart-2: var(--sushi-orange-500);
   --hero-a: rgba(239, 79, 95, 0.34);
   --hero-b: rgba(232, 108, 55, 0.22);
   --hero-c: rgba(108, 66, 193, 0.26);
@@ -240,6 +243,8 @@
   --tone-orange-soft: #fff1e6;
   --tone-teal: var(--sushi-teal-600);
   --tone-teal-soft: #e5f3f3;
+  --chart-1: var(--sushi-blue-500);
+  --chart-2: var(--sushi-orange-600);
   --hero-a: rgba(255, 126, 139, 0.42);
   --hero-b: rgba(244, 162, 102, 0.36);
   --hero-c: rgba(184, 157, 240, 0.38);

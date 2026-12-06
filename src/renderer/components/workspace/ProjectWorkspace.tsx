@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   ChevronDown,
@@ -27,14 +27,13 @@ import { clockTime, frameworkLabel, projectName, projectPort, projectUrl, shortP
 import { FrameworkIcon } from '../../assets/FrameworkIcons';
 import { Badge, Button, CopyButton, Dropdown, EmptyState, IconButton, StatusPill, Tabs, Uptime } from '../ui';
 import { RunButton, isLive, useProjectMenu } from '../projects/projectActions';
-import { TerminalPanel } from './TerminalPanel';
+import { LogSource, LogsPanel } from './LogsPanel';
 import { NetworkPanel } from './network/NetworkPanel';
-import { ConsolePanel } from './ConsolePanel';
-import { SharingTab } from './SharingTab';
+import { ShareSheet } from './ShareSheet';
 import { ProjectSettingsTab } from './ProjectSettingsTab';
-import { DevicesTab } from './DevicesTab';
 import { ReactNativeDevControls } from './MobileDevTools';
 import { isMobileProject } from '../../../shared/mobile';
+import { openDevicePicker } from '../../store/devices';
 
 const OverviewTab = React.memo(function OverviewTab({ project, browserOpen }: { project: ProjectMetadata; browserOpen: boolean }) {
   const { openProject, openInBrowser, openDevTools, openFolder, openTerminal } = useHubActions();
@@ -130,11 +129,8 @@ const OverviewTab = React.memo(function OverviewTab({ project, browserOpen }: { 
               <CircleAlert size={15} className="subtle" />
               <span className="card__title">Recent problems</span>
               <span className="spacer" />
-              <button type="button" className="link-btn" onClick={() => openProject(project.id, 'console')}>
-                Console
-              </button>
-              <button type="button" className="link-btn" onClick={() => openProject(project.id, 'terminal')}>
-                Terminal
+              <button type="button" className="link-btn" onClick={() => openProject(project.id, 'logs')}>
+                View logs
               </button>
             </div>
             <div className="card__body">
@@ -258,11 +254,11 @@ const WorkspaceTabs = React.memo(function WorkspaceTabs({ projectId, tab, mobile
   const network = useNetwork(projectId);
   const { errors } = useConsoleCounts(projectId);
 
-  const terminalErrors = useMemo(() => {
-    let n = 0;
+  const logErrors = useMemo(() => {
+    let n = errors;
     for (const l of logs) if (l.isError) n++;
     return n;
-  }, [logs]);
+  }, [logs, errors]);
   const failedRequests = useMemo(() => {
     const latest = latestLoadId(network);
     let n = 0;
@@ -276,29 +272,10 @@ const WorkspaceTabs = React.memo(function WorkspaceTabs({ projectId, tab, mobile
       onChange={t => openProject(projectId, t)}
       tabs={[
         { value: 'overview', label: 'Overview', icon: <LayoutDashboard size={14} /> },
-        { value: 'terminal', label: 'Terminal', icon: <ScrollText size={14} />, count: terminalErrors, tone: 'danger' },
-        ...(mobile ? [{ value: 'devices' as const, label: 'Devices', icon: <Smartphone size={14} /> }] : []),
+        { value: 'logs', label: 'Logs', icon: <ScrollText size={14} />, count: logErrors, tone: 'danger' },
         { value: 'network', label: 'Network', icon: <Activity size={14} />, count: failedRequests || undefined, tone: 'danger' },
-        { value: 'console', label: 'Console', icon: <TerminalSquare size={14} />, count: errors, tone: 'danger' },
-        { value: 'sharing', label: 'Ports & sharing', icon: <Share2 size={14} /> },
         { value: 'settings', label: 'Settings', icon: <Settings size={14} /> }
       ]}
-    />
-  );
-});
-
-/** The Terminal tab: subscribes to its project's output so the rest of the workspace doesn't re-render per line. */
-const ProjectTerminal = React.memo(function ProjectTerminal({ projectId, live }: { projectId: string; live: boolean }) {
-  const { clearLogs, toast } = useHubActions();
-  const logs = useProjectLogs(projectId);
-  const onClear = useCallback(() => clearLogs(projectId), [clearLogs, projectId]);
-  const onCopied = useCallback(() => toast('Output copied', 'success'), [toast]);
-  return (
-    <TerminalPanel
-      logs={logs}
-      onClear={onClear}
-      onCopied={onCopied}
-      emptyText={live ? 'Waiting for output…' : 'Start the project to see its dev server output here.'}
     />
   );
 });
@@ -307,6 +284,11 @@ export const ProjectWorkspace: React.FC<{ projectId: string; tab: WorkspaceTab }
   const { getProject, projects, browserSessions, openInBrowser, openDevTools, restartProject, toggleFavorite, openFolder, navigate, openProject, toast } = useProjectHub();
   const project = useMemo(() => projects.find(p => p.id === projectId), [projects, projectId]);
   const menu = useProjectMenu(project || (getProject(projectId) as ProjectMetadata));
+
+  const [shareOpen, setShareOpen] = useState(tab === 'sharing');
+  useEffect(() => {
+    if (tab === 'sharing') setShareOpen(true);
+  }, [tab]);
 
   if (!project) {
     return (
@@ -323,7 +305,10 @@ export const ProjectWorkspace: React.FC<{ projectId: string; tab: WorkspaceTab }
 
   const live = isLive(project.status);
   const mobile = isMobileProject(project);
-  const shownTab: WorkspaceTab = tab === 'devices' && !mobile ? 'overview' : tab;
+  // 'sharing' (the old tab) opens the Share sheet over the Overview; devices now have their own page.
+  const shownTab: WorkspaceTab =
+    tab === 'devices' || tab === 'sharing' ? 'overview' : tab === 'terminal' || tab === 'console' ? 'logs' : tab;
+  const logSource: LogSource = tab === 'terminal' ? 'server' : tab === 'console' ? 'console' : 'all';
   const reactNative = project.framework === 'react-native';
   const inspectOnDevice = async () => {
     const res = await window.projectHubAPI.mobileDevAction(project.id, 'inspect-webview');
@@ -362,7 +347,7 @@ export const ProjectWorkspace: React.FC<{ projectId: string; tab: WorkspaceTab }
         </div>
         <div className="workspace__actions">
           {mobile && (
-            <Button variant="secondary" icon={<Smartphone size={15} />} onClick={() => openProject(project.id, 'devices')}>
+            <Button variant="secondary" icon={<Smartphone size={15} />} onClick={() => openDevicePicker(project.id)}>
               Run on device
             </Button>
           )}
@@ -407,6 +392,9 @@ export const ProjectWorkspace: React.FC<{ projectId: string; tab: WorkspaceTab }
               <RotateCw size={16} />
             </IconButton>
           )}
+          <Button variant="secondary" icon={<Share2 size={15} />} onClick={() => setShareOpen(true)}>
+            Share
+          </Button>
           <RunButton project={project} size="md" />
           <Dropdown items={menu}>
             {props => (
@@ -420,13 +408,12 @@ export const ProjectWorkspace: React.FC<{ projectId: string; tab: WorkspaceTab }
 
       <WorkspaceTabs projectId={project.id} tab={shownTab} mobile={mobile} />
 
+      {shareOpen && <ShareSheet project={project} onClose={() => setShareOpen(false)} />}
+
       <div className="workspace__body">
         {shownTab === 'overview' && <OverviewTab project={project} browserOpen={!!browserSessions[project.id]} />}
-        {shownTab === 'terminal' && <ProjectTerminal projectId={project.id} live={live} />}
+        {shownTab === 'logs' && <LogsPanel key={logSource} project={project} initialSource={logSource} />}
         {shownTab === 'network' && <NetworkPanel project={project} />}
-        {shownTab === 'console' && <ConsolePanel project={project} />}
-        {shownTab === 'devices' && <DevicesTab project={project} />}
-        {shownTab === 'sharing' && <SharingTab project={project} />}
         {shownTab === 'settings' && <ProjectSettingsTab project={project} />}
       </div>
     </div>

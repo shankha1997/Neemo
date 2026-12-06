@@ -69,6 +69,7 @@ export class DeviceManager {
 
   private static qr: { id: string; name: string; password: string; cancelled: boolean } | null = null;
   private static pairingListeners = new Set<(s: QrPairingStatus) => void>();
+  private static snapshotListeners = new Set<(devices: MobileDevice[]) => void>();
 
   private static builds = new Map<string, RunningBuild>();
   private static finished = new Map<string, DeviceRunState>();
@@ -114,7 +115,7 @@ export class DeviceManager {
     return this.tools;
   }
 
-  private static adb(args: string[], timeout = 10_000): Promise<AdbResult> {
+  public static runAdb(args: string[], timeout = 10_000): Promise<AdbResult> {
     const tools = this.getTools();
     if (!tools.adbPath) return Promise.resolve({ stdout: '', stderr: tools.error || 'adb not found', code: -1 });
     return new Promise(resolve => {
@@ -123,6 +124,10 @@ export class DeviceManager {
         resolve({ stdout: String(stdout || ''), stderr: String(stderr || (err && !stdout ? err.message : '')), code });
       });
     });
+  }
+
+  private static adb(args: string[], timeout = 10_000): Promise<AdbResult> {
+    return this.runAdb(args, timeout);
   }
 
   // --------------------------------------------------------------- listing
@@ -172,7 +177,19 @@ export class DeviceManager {
       s => !(s.kind === 'connect' && (connectedHosts.has(s.address) || devices.some(d => d.serial.startsWith(s.name))))
     );
     this.lastDevices = devices;
+    for (const cb of this.snapshotListeners) {
+      try {
+        cb(devices.map(d => ({ ...d })));
+      } catch {
+        /* ignore listener errors */
+      }
+    }
     return { tools, devices, discovered };
+  }
+
+  public static onDevicesSnapshot(cb: (devices: MobileDevice[]) => void): () => void {
+    this.snapshotListeners.add(cb);
+    return () => this.snapshotListeners.delete(cb);
   }
 
   private static async listDevices(): Promise<MobileDevice[]> {

@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   mcpEnabled: true,
   mcpPort: 3848,
   mcpBearerToken: '',
+  mcpAutoConfigureClients: true,
   mcpAlwaysAllowReadOnly: true,
   mcpAllowedTools: [],
   mcpAllowRules: [],
@@ -87,3 +88,11 @@ export const IGNORED_DIRECTORY_NAMES = new Set([
   'fonts',
   'lib',
 ]);
+
+export const DEFAULT_REVERSE_TETHER_PORT = 8888;
+
+export const REVERSE_TETHER_LIMITS: readonly string[] = [
+  'Only covers apps that use the system proxy (browsers, most apps that load web pages, app stores). It does not cover UDP, voice and video calls, games, or apps that ignore the proxy.',
+  'Android still shows "No internet connection" because a proxy does not count as a network.',
+  'Device-wide sharing would need a VPN app on the phone (gnirehtet-style), which is out of scope.'
+];

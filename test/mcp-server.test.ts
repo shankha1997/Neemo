@@ -4,6 +4,7 @@ import os from 'os';
 import path from 'path';
 import { PassThrough } from 'stream';
 import { describe, expect, it } from 'vitest';
+import { REVERSE_TETHER_LIMITS } from '../src/shared/constants';
 import {
   AgentApprovalDeniedError,
   AgentApprovalTimeoutError,
@@ -131,9 +132,27 @@ function createTestRegistry() {
       openUrl: async () => {},
       manageApp: async () => 'ok'
     },
+    reverseTether: {
+      start: async (deviceId, port) => ({ deviceId, port: port ?? 8888, previousProxy: null }),
+      stop: async deviceId => ({ success: true, deviceId, stopped: true, restoredProxy: ':0', proxyStopped: true }),
+      getStatus: async deviceId => ({
+        running: false,
+        host: '127.0.0.1',
+        port: null,
+        activeConnections: 0,
+        totalConnections: 0,
+        bytesUp: 0,
+        bytesDown: 0,
+        totalBytes: 0,
+        activeDevices: [],
+        pendingRecovery: [],
+        limits: REVERSE_TETHER_LIMITS,
+        ...(deviceId ? { deviceId, active: false, currentProxy: null, previousProxy: null } : {})
+      })
+    },
     workspace: {
-      listProjects: async () => [{ id: 'proj-1', name: 'Berger.HRMS.mobile', framework: 'react-native', status: 'running', allocatedPort: 8081 }],
-      getProject: async id => (id === 'proj-1' ? { id: 'proj-1', name: 'Berger.HRMS.mobile', status: 'running' } : null),
+      listProjects: async () => [{ id: 'proj-1', name: 'sample-mobile-app', framework: 'react-native', status: 'running', allocatedPort: 8081 }],
+      getProject: async id => (id === 'proj-1' ? { id: 'proj-1', name: 'sample-mobile-app', status: 'running' } : null),
       startProject: async () => ({ success: true, port: 8081 }),
       stopProject: async () => ({ success: true }),
       restartProject: async () => ({ success: true, port: 8081 }),
@@ -378,8 +397,16 @@ describe('Embedded Neemo MCP server, validator, HTTP transport, safety policy & 
       bridgeScriptPath: 'C:/Neemo/resources/bin/neemo-mcp-bridge.mjs',
       bearerToken: 'tok'
     });
-    expect(specs.map(s => s.id)).toEqual(['antigravity', 'claude-code', 'cursor', 'vscode']);
+    expect(specs.map(s => s.id)).toEqual(['antigravity', 'claude-code', 'cursor', 'grok-build', 'vscode']);
     expect(specs[0]!.stdioConfigJson).toContain('NEEMO_MCP_TOKEN');
+
+    const grokSpec = specs.find(s => s.id === 'grok-build')!;
+    expect(grokSpec.tomlConfig).toContain('[mcp_servers.neemo]');
+    expect(grokSpec.tomlConfig).toContain('neemo-mcp-bridge.mjs');
+    expect(grokSpec.tomlConfig).toContain('NEEMO_MCP_TOKEN');
+    expect(grokSpec.cliCommand).toContain('grok mcp add --transport http neemo http://127.0.0.1:3848/mcp');
+    expect(grokSpec.cliCommandStdio).toContain('grok mcp add neemo -- node');
+    expect(grokSpec.instructionsPath).toBe('~/.grok/GROK.md');
   });
 
   it('documents all 10 WebView inspection tools in tools/list and enforces read-only non-prompting, allow rules, timeout setting hints, and redaction', async () => {
@@ -435,7 +462,8 @@ describe('Embedded Neemo MCP server, validator, HTTP transport, safety policy & 
       'webview_console',
       'webview_network',
       'get_device_state',
-      'list_devices'
+      'list_devices',
+      'get_reverse_tether_status'
     ]) {
       await policyWithPrompt.enforceMutationAllowed({
         toolName: roTool,
@@ -591,12 +619,13 @@ describe('Embedded Neemo MCP server, validator, HTTP transport, safety policy & 
       expect(Object.keys(afterFirst.mcpServers)).toEqual(['otherTool', 'neemo']);
       expect(afterFirst.mcpServers.neemo).toEqual({ url: 'http://127.0.0.1:3848/mcp' });
 
-      // Second click (even with different port/transport) leaves neemo unchanged and creates no duplicate server
+      // Second click (even with different port/transport) with mode: 'install_if_missing' leaves neemo unchanged and creates no duplicate server
       const second = installCursorGlobalMcpConfig({
         httpUrl: 'http://127.0.0.1:9999/mcp',
         bearerToken: 'new-token',
         bridgeScriptPath: 'C:/Neemo/bin/neemo-mcp-bridge.mjs',
         transport: 'stdio',
+        mode: 'install_if_missing',
         configPath: globalConfigPath
       });
       expect(second.success).toBe(true);
@@ -606,6 +635,43 @@ describe('Embedded Neemo MCP server, validator, HTTP transport, safety policy & 
       const afterSecond = JSON.parse(fs.readFileSync(globalConfigPath, 'utf8'));
       expect(Object.keys(afterSecond.mcpServers)).toEqual(['otherTool', 'neemo']);
       expect(afterSecond.mcpServers.neemo).toEqual({ url: 'http://127.0.0.1:3848/mcp' });
+
+      // mode: 'sync' repairs a stale neemo entry (e.g. legacy local bridge path) without modifying sibling servers
+      fs.writeFileSync(
+        globalConfigPath,
+        JSON.stringify(
+          {
+            theme: 'dark',
+            mcpServers: {
+              otherTool: { url: 'http://127.0.0.1:9000/mcp' },
+              neemo: { command: 'node', args: ['D:\\old\\neemo-mcp.mjs'] }
+            }
+          },
+          null,
+          2
+        ),
+        'utf8'
+      );
+
+      const synced = installCursorGlobalMcpConfig({
+        httpUrl: 'http://127.0.0.1:3848/mcp',
+        bridgeScriptPath: 'C:/Neemo/bin/neemo-mcp-bridge.mjs',
+        transport: 'stdio',
+        mode: 'sync',
+        configPath: globalConfigPath
+      });
+      expect(synced.success).toBe(true);
+      expect(synced.status).toBe('updated');
+      expect(synced.changed).toBe(true);
+
+      const afterSync = JSON.parse(fs.readFileSync(globalConfigPath, 'utf8'));
+      expect(afterSync.theme).toBe('dark');
+      expect(Object.keys(afterSync.mcpServers)).toEqual(['otherTool', 'neemo']);
+      expect(afterSync.mcpServers.otherTool).toEqual({ url: 'http://127.0.0.1:9000/mcp' });
+      expect(afterSync.mcpServers.neemo).toEqual({
+        command: 'node',
+        args: ['C:/Neemo/bin/neemo-mcp-bridge.mjs', '--client', 'Cursor']
+      });
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
@@ -818,6 +884,70 @@ describe('Embedded Neemo MCP server, validator, HTTP transport, safety policy & 
     });
     expect((pausedCall.response?.result as { isError?: boolean }).isError).toBe(true);
     expect(JSON.stringify(pausedCall.response?.result)).toContain('AGENT_PAUSED');
+  });
+
+  it('registers and executes start_reverse_tether, stop_reverse_tether, and get_reverse_tether_status with documented limits', async () => {
+    const { registry, safetyPolicy } = createTestRegistry();
+    const handler = new McpProtocolHandler(registry);
+
+    const listResp = await handler.handleMessage({ jsonrpc: '2.0', id: 30, method: 'tools/list' });
+    const tools = (listResp.response?.result as { tools: Array<{ name: string; description: string }> }).tools;
+    const byName = new Map(tools.map(t => [t.name, t]));
+
+    expect(byName.has('start_reverse_tether')).toBe(true);
+    expect(byName.has('stop_reverse_tether')).toBe(true);
+    expect(byName.has('get_reverse_tether_status')).toBe(true);
+
+    const startDesc = byName.get('start_reverse_tether')!.description;
+    expect(startDesc).toMatch(/system proxy/i);
+    expect(startDesc).toMatch(/No internet connection/i);
+    expect(startDesc).toMatch(/VPN|gnirehtet/i);
+
+    const startResp = await handler.handleMessage({
+      jsonrpc: '2.0',
+      id: 31,
+      method: 'tools/call',
+      params: { name: 'start_reverse_tether', arguments: { deviceId: 'PIXEL-USB-1', port: 8899 } }
+    });
+    expect((startResp.response?.result as { structuredContent?: Record<string, unknown> }).structuredContent).toEqual({
+      deviceId: 'PIXEL-USB-1',
+      port: 8899,
+      previousProxy: null
+    });
+
+    const statusResp = await handler.handleMessage({
+      jsonrpc: '2.0',
+      id: 32,
+      method: 'tools/call',
+      params: { name: 'get_reverse_tether_status', arguments: { deviceId: 'PIXEL-USB-1' } }
+    });
+    expect((statusResp.response?.result as { structuredContent?: Record<string, unknown> }).structuredContent).toMatchObject({
+      deviceId: 'PIXEL-USB-1',
+      limits: REVERSE_TETHER_LIMITS
+    });
+
+    const stopResp = await handler.handleMessage({
+      jsonrpc: '2.0',
+      id: 33,
+      method: 'tools/call',
+      params: { name: 'stop_reverse_tether', arguments: { deviceId: 'PIXEL-USB-1' } }
+    });
+    expect((stopResp.response?.result as { structuredContent?: Record<string, unknown> }).structuredContent).toMatchObject({
+      success: true,
+      deviceId: 'PIXEL-USB-1',
+      stopped: true,
+      restoredProxy: ':0'
+    });
+
+    safetyPolicy.setPaused(true);
+    const pausedTether = await handler.handleMessage({
+      jsonrpc: '2.0',
+      id: 34,
+      method: 'tools/call',
+      params: { name: 'start_reverse_tether', arguments: { deviceId: 'PIXEL-USB-1' } }
+    });
+    expect((pausedTether.response?.result as { isError?: boolean }).isError).toBe(true);
+    expect(JSON.stringify(pausedTether.response?.result)).toContain('AGENT_PAUSED');
   });
 });
 

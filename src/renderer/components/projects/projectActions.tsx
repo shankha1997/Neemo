@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Share2,
   Activity,
   Bug,
   ExternalLink,
@@ -20,6 +21,7 @@ import {
 import { MobileDevAction, ProjectMetadata } from '../../../shared/types';
 import { useHubActions, usePendingAction } from '../../context/ProjectHubContext';
 import { copyText, projectUrl } from '../../lib/format';
+import { openDevicePicker } from '../../store/devices';
 import { Button, MenuItem } from '../ui';
 
 export function isLive(status: string): boolean {
@@ -38,7 +40,7 @@ export function useProjectMenu(project: ProjectMetadata): () => MenuItem[] {
     // React Native's dev server (Metro) has no page to browse: offer the device and its tools instead.
     const openItems: MenuItem[] = rn
       ? [
-          { key: 'device', label: 'Run on device', icon: <Smartphone size={15} />, onSelect: () => ctx.openProject(project.id, 'devices') },
+          { key: 'device', label: 'Run on device', icon: <Smartphone size={15} />, onSelect: () => openDevicePicker(project.id) },
           { key: 'rn-devtools', label: 'React Native DevTools', icon: <Bug size={15} />, hint: 'j', disabled: !live, onSelect: () => devAction('devtools') },
           { key: 'rn-reload', label: 'Reload app', icon: <RefreshCw size={15} />, hint: 'r', disabled: !live, onSelect: () => devAction('reload') }
         ]
@@ -69,7 +71,8 @@ export function useProjectMenu(project: ProjectMetadata): () => MenuItem[] {
       ...openItems,
       { type: 'separator' },
       { key: 'network', label: 'Network requests', icon: <Activity size={15} />, onSelect: () => ctx.openProject(project.id, 'network') },
-      { key: 'output', label: 'Terminal output', icon: <ScrollText size={15} />, onSelect: () => ctx.openProject(project.id, 'terminal') },
+      { key: 'output', label: 'Logs', icon: <ScrollText size={15} />, onSelect: () => ctx.openProject(project.id, 'logs') },
+      { key: 'share', label: 'Share…', icon: <Share2 size={15} />, onSelect: () => ctx.openProject(project.id, 'sharing') },
       { type: 'separator' }
     ];
     if (live) {
@@ -142,9 +145,11 @@ export const RunButton = React.memo(function RunButton({
       icon={<Play size={iconSize} fill="currentColor" />}
       onClick={e => {
         e.stopPropagation();
-        startProject(project.id);
+        // A React Native app needs a phone to run on: pick it first (Metro starts with the build).
+        if (project.framework === 'react-native') openDevicePicker(project.id);
+        else startProject(project.id);
       }}
-      title="Start the dev server"
+      title={project.framework === 'react-native' ? 'Choose a device and run the app' : 'Start the dev server'}
     >
       {action === 'start' ? 'Starting' : 'Start'}
     </Button>

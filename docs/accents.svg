@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 420" width="1280" height="420" role="img" aria-labelledby="t d">
+  <title id="t">Neemo accent colours</title>
+  <desc id="d">Twelve two-colour gradient accents, each with its own shades for the dark and the light theme: Sushi red, Sunset, Golden hour, Meadow, Mint, Lagoon, Arctic, Deep sea, Twilight, Aurora, Berry, Northern lights. A highlight steps through them while a sample Start button and link take each one on.</desc>
+  <defs>
+    <linearGradient id="g-dark-sushi" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ef4f5f"/><stop offset="1" stop-color="#e23744"/></linearGradient>
+    <linearGradient id="g-light-sushi" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e23744"/><stop offset="1" stop-color="#bf2938"/></linearGradient>
+    <linearGradient id="g-dark-sunset" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ea6633"/><stop offset="1" stop-color="#e0457a"/></linearGradient>
+    <linearGradient id="g-light-sunset" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c2410c"/><stop offset="1" stop-color="#d61f69"/></linearGradient>
+    <linearGradient id="g-dark-golden" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#cc7a0a"/><stop offset="1" stop-color="#e2553a"/></linearGradient>
+    <linearGradient id="g-light-golden" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a16207"/><stop offset="1" stop-color="#c2410c"/></linearGradient>
+    <linearGradient id="g-dark-meadow" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#58a52f"/><stop offset="1" stop-color="#0f9a8a"/></linearGradient>
+    <linearGradient id="g-light-meadow" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3d7a1c"/><stop offset="1" stop-color="#0f766e"/></linearGradient>
+    <linearGradient id="g-dark-mint" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14a874"/><stop offset="1" stop-color="#1d8fd6"/></linearGradient>
+    <linearGradient id="g-light-mint" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#047857"/><stop offset="1" stop-color="#0369a1"/></linearGradient>
+    <linearGradient id="g-dark-lagoon" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#13a3ad"/><stop offset="1" stop-color="#3b7cf0"/></linearGradient>
+    <linearGradient id="g-light-lagoon" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f7c85"/><stop offset="1" stop-color="#1d4ed8"/></linearGradient>
+    <linearGradient id="g-dark-arctic" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1d98d6"/><stop offset="1" stop-color="#6a6ff5"/></linearGradient>
+    <linearGradient id="g-light-arctic" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0369a1"/><stop offset="1" stop-color="#4338ca"/></linearGradient>
+    <linearGradient id="g-dark-deepsea" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b8ff0"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient>
+    <linearGradient id="g-light-deepsea" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1d6fd6"/><stop offset="1" stop-color="#6d28d9"/></linearGradient>
+    <linearGradient id="g-dark-twilight" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7577f7"/><stop offset="1" stop-color="#c24fd6"/></linearGradient>
+    <linearGradient id="g-light-twilight" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f46e5"/><stop offset="1" stop-color="#a21caf"/></linearGradient>
+    <linearGradient id="g-dark-aurora" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9a6bfa"/><stop offset="1" stop-color="#e555a0"/></linearGradient>
+    <linearGradient id="g-light-aurora" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c3aed"/><stop offset="1" stop-color="#be185d"/></linearGradient>
+    <linearGradient id="g-dark-berry" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d74fd0"/><stop offset="1" stop-color="#ef5a6a"/></linearGradient>
+    <linearGradient id="g-light-berry" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b5179e"/><stop offset="1" stop-color="#d02a3c"/></linearGradient>
+    <linearGradient id="g-dark-northern" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14a874"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient>
+    <linearGradient id="g-light-northern" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#047857"/><stop offset="1" stop-color="#6d28d9"/></linearGradient>
+    <linearGradient id="btn-d" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ef4f5f" class="bd0"/><stop offset="1" stop-color="#e23744" class="bd1"/></linearGradient>
+    <linearGradient id="btn-l" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e23744" class="bl0"/><stop offset="1" stop-color="#bf2938" class="bl1"/></linearGradient>
+  </defs>
+  <style>
+    text { font-family: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif; }
+    .h { font-size: 22px; font-weight: 800; fill: #f2f2f2; }
+    .sub { font-size: 14px; fill: #a8a8a8; }
+    .lab { font-size: 11px; fill: #b5b5b5; text-anchor: middle; }
+    .tag { font-size: 11px; font-weight: 700; letter-spacing: 1.5px; }
+    .mono { font-family: 'Cascadia Mono', Consolas, monospace; }
+    .ring { animation: ring 26.400000000000002s infinite; }
+    .bd0 { animation: bd0 26.400000000000002s infinite; } .bd1 { animation: bd1 26.400000000000002s infinite; }
+    .bl0 { animation: bl0 26.400000000000002s infinite; } .bl1 { animation: bl1 26.400000000000002s infinite; }
+    .td { animation: td 26.400000000000002s infinite; } .tl { animation: tl 26.400000000000002s infinite; }
+    @keyframes ring { 0.00% { transform: translateX(0px); } 6.83% { transform: translateX(0px); } 8.33% { transform: translateX(90px); } 15.17% { transform: translateX(90px); } 16.67% { transform: translateX(180px); } 23.50% { transform: translateX(180px); } 25.00% { transform: translateX(270px); } 31.83% { transform: translateX(270px); } 33.33% { transform: translateX(360px); } 40.17% { transform: translateX(360px); } 41.67% { transform: translateX(450px); } 48.50% { transform: translateX(450px); } 50.00% { transform: translateX(540px); } 56.83% { transform: translateX(540px); } 58.33% { transform: translateX(630px); } 65.17% { transform: translateX(630px); } 66.67% { transform: translateX(720px); } 73.50% { transform: translateX(720px); } 75.00% { transform: translateX(810px); } 81.83% { transform: translateX(810px); } 83.33% { transform: translateX(900px); } 90.17% { transform: translateX(900px); } 91.67% { transform: translateX(990px); } 98.50% { transform: translateX(990px); } 100.00% { transform: translateX(0px); } }
+    @keyframes bd0 { 0.00% { stop-color: #ef4f5f; } 6.83% { stop-color: #ef4f5f; } 8.33% { stop-color: #ea6633; } 15.17% { stop-color: #ea6633; } 16.67% { stop-color: #cc7a0a; } 23.50% { stop-color: #cc7a0a; } 25.00% { stop-color: #58a52f; } 31.83% { stop-color: #58a52f; } 33.33% { stop-color: #14a874; } 40.17% { stop-color: #14a874; } 41.67% { stop-color: #13a3ad; } 48.50% { stop-color: #13a3ad; } 50.00% { stop-color: #1d98d6; } 56.83% { stop-color: #1d98d6; } 58.33% { stop-color: #3b8ff0; } 65.17% { stop-color: #3b8ff0; } 66.67% { stop-color: #7577f7; } 73.50% { stop-color: #7577f7; } 75.00% { stop-color: #9a6bfa; } 81.83% { stop-color: #9a6bfa; } 83.33% { stop-color: #d74fd0; } 90.17% { stop-color: #d74fd0; } 91.67% { stop-color: #14a874; } 98.50% { stop-color: #14a874; } 100.00% { stop-color: #ef4f5f; } }
+    @keyframes bd1 { 0.00% { stop-color: #e23744; } 6.83% { stop-color: #e23744; } 8.33% { stop-color: #e0457a; } 15.17% { stop-color: #e0457a; } 16.67% { stop-color: #e2553a; } 23.50% { stop-color: #e2553a; } 25.00% { stop-color: #0f9a8a; } 31.83% { stop-color: #0f9a8a; } 33.33% { stop-color: #1d8fd6; } 40.17% { stop-color: #1d8fd6; } 41.67% { stop-color: #3b7cf0; } 48.50% { stop-color: #3b7cf0; } 50.00% { stop-color: #6a6ff5; } 56.83% { stop-color: #6a6ff5; } 58.33% { stop-color: #8b5cf6; } 65.17% { stop-color: #8b5cf6; } 66.67% { stop-color: #c24fd6; } 73.50% { stop-color: #c24fd6; } 75.00% { stop-color: #e555a0; } 81.83% { stop-color: #e555a0; } 83.33% { stop-color: #ef5a6a; } 90.17% { stop-color: #ef5a6a; } 91.67% { stop-color: #8b5cf6; } 98.50% { stop-color: #8b5cf6; } 100.00% { stop-color: #e23744; } }
+    @keyframes bl0 { 0.00% { stop-color: #e23744; } 6.83% { stop-color: #e23744; } 8.33% { stop-color: #c2410c; } 15.17% { stop-color: #c2410c; } 16.67% { stop-color: #a16207; } 23.50% { stop-color: #a16207; } 25.00% { stop-color: #3d7a1c; } 31.83% { stop-color: #3d7a1c; } 33.33% { stop-color: #047857; } 40.17% { stop-color: #047857; } 41.67% { stop-color: #0f7c85; } 48.50% { stop-color: #0f7c85; } 50.00% { stop-color: #0369a1; } 56.83% { stop-color: #0369a1; } 58.33% { stop-color: #1d6fd6; } 65.17% { stop-color: #1d6fd6; } 66.67% { stop-color: #4f46e5; } 73.50% { stop-color: #4f46e5; } 75.00% { stop-color: #7c3aed; } 81.83% { stop-color: #7c3aed; } 83.33% { stop-color: #b5179e; } 90.17% { stop-color: #b5179e; } 91.67% { stop-color: #047857; } 98.50% { stop-color: #047857; } 100.00% { stop-color: #e23744; } }
+    @keyframes bl1 { 0.00% { stop-color: #bf2938; } 6.83% { stop-color: #bf2938; } 8.33% { stop-color: #d61f69; } 15.17% { stop-color: #d61f69; } 16.67% { stop-color: #c2410c; } 23.50% { stop-color: #c2410c; } 25.00% { stop-color: #0f766e; } 31.83% { stop-color: #0f766e; } 33.33% { stop-color: #0369a1; } 40.17% { stop-color: #0369a1; } 41.67% { stop-color: #1d4ed8; } 48.50% { stop-color: #1d4ed8; } 50.00% { stop-color: #4338ca; } 56.83% { stop-color: #4338ca; } 58.33% { stop-color: #6d28d9; } 65.17% { stop-color: #6d28d9; } 66.67% { stop-color: #a21caf; } 73.50% { stop-color: #a21caf; } 75.00% { stop-color: #be185d; } 81.83% { stop-color: #be185d; } 83.33% { stop-color: #d02a3c; } 90.17% { stop-color: #d02a3c; } 91.67% { stop-color: #6d28d9; } 98.50% { stop-color: #6d28d9; } 100.00% { stop-color: #bf2938; } }
+    @keyframes td { 0.00% { fill: #ef4f5f; } 6.83% { fill: #ef4f5f; } 8.33% { fill: #ea6633; } 15.17% { fill: #ea6633; } 16.67% { fill: #cc7a0a; } 23.50% { fill: #cc7a0a; } 25.00% { fill: #58a52f; } 31.83% { fill: #58a52f; } 33.33% { fill: #14a874; } 40.17% { fill: #14a874; } 41.67% { fill: #13a3ad; } 48.50% { fill: #13a3ad; } 50.00% { fill: #1d98d6; } 56.83% { fill: #1d98d6; } 58.33% { fill: #3b8ff0; } 65.17% { fill: #3b8ff0; } 66.67% { fill: #7577f7; } 73.50% { fill: #7577f7; } 75.00% { fill: #9a6bfa; } 81.83% { fill: #9a6bfa; } 83.33% { fill: #d74fd0; } 90.17% { fill: #d74fd0; } 91.67% { fill: #14a874; } 98.50% { fill: #14a874; } 100.00% { fill: #ef4f5f; } }
+    @keyframes tl { 0.00% { fill: #e23744; } 6.83% { fill: #e23744; } 8.33% { fill: #c2410c; } 15.17% { fill: #c2410c; } 16.67% { fill: #a16207; } 23.50% { fill: #a16207; } 25.00% { fill: #3d7a1c; } 31.83% { fill: #3d7a1c; } 33.33% { fill: #047857; } 40.17% { fill: #047857; } 41.67% { fill: #0f7c85; } 48.50% { fill: #0f7c85; } 50.00% { fill: #0369a1; } 56.83% { fill: #0369a1; } 58.33% { fill: #1d6fd6; } 65.17% { fill: #1d6fd6; } 66.67% { fill: #4f46e5; } 73.50% { fill: #4f46e5; } 75.00% { fill: #7c3aed; } 81.83% { fill: #7c3aed; } 83.33% { fill: #b5179e; } 90.17% { fill: #b5179e; } 91.67% { fill: #047857; } 98.50% { fill: #047857; } 100.00% { fill: #e23744; } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+
+  <rect width="1280" height="420" rx="24" fill="#0f0f12"/>
+  <text x="48" y="56" class="h">12 gradient accents</text>
+  <text x="48" y="80" class="sub">Settings › Appearance · two neighbouring hues each, tuned separately for dark and light, contrast-tested</text>
+
+  <!-- swatch rows -->
+  <rect x="48" y="104" width="1100" height="76" rx="16" fill="#17161f" stroke="#ffffff" stroke-opacity="0.08"/>
+  <rect x="48" y="192" width="1100" height="76" rx="16" fill="#ffffff"/>
+  <text x="1166" y="147" class="tag" fill="#8a8a8a">DARK</text>
+  <text x="1166" y="235" class="tag" fill="#8a8a8a">LIGHT</text>
+    <circle cx="100" cy="142" r="24" fill="url(#g-dark-sushi)"/>
+    <circle cx="190" cy="142" r="24" fill="url(#g-dark-sunset)"/>
+    <circle cx="280" cy="142" r="24" fill="url(#g-dark-golden)"/>
+    <circle cx="370" cy="142" r="24" fill="url(#g-dark-meadow)"/>
+    <circle cx="460" cy="142" r="24" fill="url(#g-dark-mint)"/>
+    <circle cx="550" cy="142" r="24" fill="url(#g-dark-lagoon)"/>
+    <circle cx="640" cy="142" r="24" fill="url(#g-dark-arctic)"/>
+    <circle cx="730" cy="142" r="24" fill="url(#g-dark-deepsea)"/>
+    <circle cx="820" cy="142" r="24" fill="url(#g-dark-twilight)"/>
+    <circle cx="910" cy="142" r="24" fill="url(#g-dark-aurora)"/>
+    <circle cx="1000" cy="142" r="24" fill="url(#g-dark-berry)"/>
+    <circle cx="1090" cy="142" r="24" fill="url(#g-dark-northern)"/>
+    <circle cx="100" cy="230" r="24" fill="url(#g-light-sushi)"/>
+    <circle cx="190" cy="230" r="24" fill="url(#g-light-sunset)"/>
+    <circle cx="280" cy="230" r="24" fill="url(#g-light-golden)"/>
+    <circle cx="370" cy="230" r="24" fill="url(#g-light-meadow)"/>
+    <circle cx="460" cy="230" r="24" fill="url(#g-light-mint)"/>
+    <circle cx="550" cy="230" r="24" fill="url(#g-light-lagoon)"/>
+    <circle cx="640" cy="230" r="24" fill="url(#g-light-arctic)"/>
+    <circle cx="730" cy="230" r="24" fill="url(#g-light-deepsea)"/>
+    <circle cx="820" cy="230" r="24" fill="url(#g-light-twilight)"/>
+    <circle cx="910" cy="230" r="24" fill="url(#g-light-aurora)"/>
+    <circle cx="1000" cy="230" r="24" fill="url(#g-light-berry)"/>
+    <circle cx="1090" cy="230" r="24" fill="url(#g-light-northern)"/>
+  <text x="100" y="292" class="lab">Sushi red</text>
+  <text x="190" y="292" class="lab">Sunset</text>
+  <text x="280" y="292" class="lab">Golden hour</text>
+  <text x="370" y="292" class="lab">Meadow</text>
+  <text x="460" y="292" class="lab">Mint</text>
+  <text x="550" y="292" class="lab">Lagoon</text>
+  <text x="640" y="292" class="lab">Arctic</text>
+  <text x="730" y="292" class="lab">Deep sea</text>
+  <text x="820" y="292" class="lab">Twilight</text>
+  <text x="910" y="292" class="lab">Aurora</text>
+  <text x="1000" y="292" class="lab">Berry</text>
+  <text x="1090" y="292" class="lab">Northern lights</text>
+  <rect x="62" y="110" width="76" height="190" rx="18" fill="none" stroke="#ffffff" stroke-opacity="0.55" stroke-width="2" class="ring"/>
+
+  <!-- the selected accent, applied -->
+  <g transform="translate(48 320)">
+    <rect width="560" height="72" rx="16" fill="#17161f" stroke="#ffffff" stroke-opacity="0.08"/>
+    <rect x="20" y="18" width="112" height="36" rx="12" fill="url(#btn-d)"/>
+    <path d="M44 28 l12 8 l-12 8 z" fill="#ffffff"/>
+    <text x="64" y="41" font-size="14" font-weight="700" fill="#ffffff">Start</text>
+    <text x="156" y="41" font-size="14" font-weight="600" class="mono td" fill="#ef4f5f">http://localhost:5173</text>
+    <text x="370" y="41" font-size="13" fill="#9a9a9a">web-dashboard · running</text>
+  </g>
+  <g transform="translate(624 320)">
+    <rect width="524" height="72" rx="16" fill="#ffffff"/>
+    <rect x="20" y="18" width="112" height="36" rx="12" fill="url(#btn-l)"/>
+    <path d="M44 28 l12 8 l-12 8 z" fill="#ffffff"/>
+    <text x="64" y="41" font-size="14" font-weight="700" fill="#ffffff">Start</text>
+    <text x="156" y="41" font-size="14" font-weight="600" class="mono tl" fill="#e23744">http://localhost:5173</text>
+    <text x="370" y="41" font-size="13" fill="#5c5c5c">web-dashboard · running</text>
+  </g>
+</svg>

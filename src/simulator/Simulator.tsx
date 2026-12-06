@@ -23,6 +23,7 @@ import {
   Code2,
   Lock,
   Bug,
+  Camera,
   Sun,
   Moon,
   ChevronUp,
@@ -45,6 +46,32 @@ import type { DownloadAction, DownloadEntry } from '../shared/types';
 import { downloadProgress, downloadStatusText, fileExtension, isActiveDownload } from '../shared/download-utils';
 import { clampZoom, MAX_ZOOM, MIN_ZOOM, stepZoom, zoomPercent } from '../shared/zoom';
 import { WindowControls } from '../renderer/components/ui/WindowControls';
+import { ScreenshotEditor } from '../renderer/components/ui/ScreenshotEditor';
+
+/**
+ * One history step per mouse button press: the same press can arrive twice
+ * (the page or toolbar DOM event, and Windows' browser-backward app command).
+ */
+/** "localhost-4200 2026-12-04 101530" — the page's host and the time. */
+function shotFileName(pageUrl?: string): string {
+  let host = 'page';
+  try {
+    if (pageUrl) host = new URL(pageUrl).host.replace(/:/g, '-');
+  } catch {
+    /* keep default */
+  }
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${host} ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+}
+
+let lastNav = { type: '', at: 0 };
+function stepHistory(page: WebviewTag, type: 'back' | 'forward'): void {
+  const now = performance.now();
+  if (lastNav.type === type && now - lastNav.at < 250) return;
+  lastNav = { type, at: now };
+  if (type === 'back' ? page.canGoBack() : page.canGoForward()) type === 'back' ? page.goBack() : page.goForward();
+}
 
 const api = window.neemoSim;
 
@@ -282,6 +309,9 @@ export const Simulator: React.FC = () => {
 
   // Browser menu (zoom) and download manager
   const [popover, setPopover] = useState<Popover | null>(null);
+  const [shot, setShot] = useState<{ dataUrl: string; url?: string } | null>(null);
+  const [shotBusy, setShotBusy] = useState(false);
+  const shotOpenRef = useRef(false);
   const popoverRef = useRef<Popover | null>(null);
   const [downloads, setDownloads] = useState<DownloadEntry[]>([]);
   const [downloadsDir, setDownloadsDir] = useState('');
@@ -529,6 +559,53 @@ export const Simulator: React.FC = () => {
     [applyZoom, updatePrefs]
   );
 
+  // ----------------------------------------------------------- screenshot
+  const openShot = useCallback((next: { dataUrl: string; url?: string } | null) => {
+    shotOpenRef.current = Boolean(next);
+    setShot(next);
+    window.dispatchEvent(new Event('resize')); // re-report DevTools visibility
+  }, []);
+  /** Page + DevTools as laid out on screen (the area under the toolbar), at the screenshot's resolution. */
+  const withDevtools = useCallback(async (pageUrl: string, devtoolsUrl: string): Promise<string> => {
+    const body = bodyRef.current?.getBoundingClientRect();
+    const page = pageHostRef.current?.getBoundingClientRect();
+    const dt = devtoolsPaneRef.current?.getBoundingClientRect();
+    if (!body || !page || !dt) return pageUrl;
+    const load = (src: string) =>
+      new Promise<HTMLImageElement>((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = src;
+      });
+    const [pageImg, dtImg] = await Promise.all([load(pageUrl), load(devtoolsUrl)]);
+    const k = pageImg.naturalWidth / page.width; // device pixels per CSS pixel
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(body.width * k);
+    canvas.height = Math.round(body.height * k);
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = getComputedStyle(bodyRef.current!).backgroundColor || '#1c1c1c'; // shows through the splitter
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(pageImg, (page.left - body.left) * k, (page.top - body.top) * k, page.width * k, page.height * k);
+    ctx.drawImage(dtImg, (dt.left - body.left) * k, (dt.top - body.top) * k, dt.width * k, dt.height * k);
+    return canvas.toDataURL('image/png');
+  }, []);
+
+  const takeScreenshot = useCallback(async () => {
+    setShotBusy(true);
+    try {
+      const res = await api.capturePage();
+      if (res.ok && res.dataUrl) {
+        const dataUrl = res.devtoolsDataUrl ? await withDevtools(res.dataUrl, res.devtoolsDataUrl) : res.dataUrl;
+        setPopover(null);
+        popoverRef.current = null;
+        openShot({ dataUrl, url: res.url });
+      }
+    } finally {
+      setShotBusy(false);
+    }
+  }, [api, openShot, withDevtools]);
+
   // ------------------------------------------------------------- popovers
 
   const showPopover = useCallback((p: Popover | null) => {
@@ -732,6 +809,14 @@ export const Simulator: React.FC = () => {
   actions.current = { navigate, reload, toggleDevtools, openDevtools, probeNow, updateNav, openFind, findNext, setZoom, togglePopover, closePopover, showPopover };
 
   useEffect(() => {
+    // Mouse back / forward pressed over the toolbar (over the page they arrive as commands from main).
+    const onMouseUp = (e: MouseEvent) => {
+      if ((e.button === 3 || e.button === 4) && pageRef.current) {
+        e.preventDefault();
+        stepHistory(pageRef.current, e.button === 3 ? 'back' : 'forward');
+      }
+    };
+    window.addEventListener('mouseup', onMouseUp);
     const offCommand = api.on('command', (cmd: any) => {
       const page = pageRef.current;
       switch (cmd?.type) {
@@ -745,10 +830,8 @@ export const Simulator: React.FC = () => {
           actions.current.reload(true);
           break;
         case 'back':
-          if (page?.canGoBack()) page.goBack();
-          break;
         case 'forward':
-          if (page?.canGoForward()) page.goForward();
+          if (page) stepHistory(page, cmd.type);
           break;
         case 'focus-address':
           addressRef.current?.focus();
@@ -818,6 +901,7 @@ export const Simulator: React.FC = () => {
       setTheme(applyTheme(t));
     });
     return () => {
+      window.removeEventListener('mouseup', onMouseUp);
       offCommand();
       offStats();
       offProject();
@@ -858,7 +942,8 @@ export const Simulator: React.FC = () => {
           y: r.top,
           width: r.width,
           height: r.height,
-          visible: prefsRef.current.devtoolsOpen && r.width > 1 && r.height > 1
+          // The native DevTools view would cover the screenshot editor, so it hides while the editor is open.
+          visible: prefsRef.current.devtoolsOpen && !shotOpenRef.current && r.width > 1 && r.height > 1
         });
       });
     };
@@ -876,6 +961,7 @@ export const Simulator: React.FC = () => {
   // Shortcuts while focus is in the toolbar (the guest page is handled in main).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (shotOpenRef.current) return; // the screenshot editor has its own keys
       const ctrl = e.ctrlKey || e.metaKey;
       if (e.key === 'F12' || (ctrl && e.shiftKey && e.key.toLowerCase() === 'i')) {
         e.preventDefault();
@@ -1143,16 +1229,19 @@ export const Simulator: React.FC = () => {
 
           <span className="sim-sep" />
 
+          <IconButton title="Screenshot — preview and mark up" disabled={shotBusy} active={Boolean(shot)} className="sim-wide-only" onClick={takeScreenshot}>
+            <Camera size={15} />
+          </IconButton>
           <IconButton title="Toggle DevTools (F12)" active={prefs.devtoolsOpen} onClick={() => toggleDevtools()}>
             <SquareTerminal size={16} />
           </IconButton>
-          <IconButton title={prefs.dock === 'bottom' ? 'Dock DevTools to the right' : 'Dock DevTools to the bottom'} onClick={toggleDock}>
+          <IconButton title={prefs.dock === 'bottom' ? 'Dock DevTools to the right' : 'Dock DevTools to the bottom'} className="sim-wide-only" onClick={toggleDock}>
             {prefs.dock === 'bottom' ? <PanelRight size={16} /> : <PanelBottom size={16} />}
           </IconButton>
-          <IconButton title="Open in your default browser" onClick={() => api.openExternal(currentUrl || address)}>
+          <IconButton title="Open in your default browser" className="sim-wide-only" onClick={() => api.openExternal(currentUrl || address)}>
             <ExternalLink size={15} />
           </IconButton>
-          <IconButton title={theme === 'dark' ? 'Switch Neemo to the light theme' : 'Switch Neemo to the dark theme'} onClick={toggleTheme}>
+          <IconButton title={theme === 'dark' ? 'Switch Neemo to the light theme' : 'Switch Neemo to the dark theme'} className="sim-wide-only" onClick={toggleTheme}>
             {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
           </IconButton>
           {downloads.length > 0 && (
@@ -1299,6 +1388,24 @@ export const Simulator: React.FC = () => {
               >
                 <FolderOpen size={15} />
                 <span>Open Downloads folder</span>
+              </button>
+              {/* Toolbar buttons hidden in a narrow window (.sim-wide-only) live here instead. */}
+              <div className="sim-menu-sep sim-narrow-only" />
+              <button type="button" role="menuitem" className="sim-menu-item sim-narrow-only" disabled={shotBusy} onClick={() => { closePopover(); takeScreenshot(); }}>
+                <Camera size={15} />
+                <span>Screenshot</span>
+              </button>
+              <button type="button" role="menuitem" className="sim-menu-item sim-narrow-only" onClick={() => { closePopover(); toggleDock(); }}>
+                {prefs.dock === 'bottom' ? <PanelRight size={15} /> : <PanelBottom size={15} />}
+                <span>{prefs.dock === 'bottom' ? 'Dock DevTools to the right' : 'Dock DevTools to the bottom'}</span>
+              </button>
+              <button type="button" role="menuitem" className="sim-menu-item sim-narrow-only" onClick={() => { closePopover(); api.openExternal(currentUrl || address); }}>
+                <ExternalLink size={15} />
+                <span>Open in default browser</span>
+              </button>
+              <button type="button" role="menuitem" className="sim-menu-item sim-narrow-only" onClick={() => { closePopover(); toggleTheme(); }}>
+                {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+                <span>{theme === 'dark' ? 'Light theme' : 'Dark theme'}</span>
               </button>
             </div>
           )}
@@ -1452,6 +1559,17 @@ export const Simulator: React.FC = () => {
 
         {dragging && <div className={`sim-shield dock-${prefs.dock}`} />}
       </div>
+
+      {shot && (
+        <ScreenshotEditor
+          src={shot.dataUrl}
+          subtitle={shot.url}
+          fileName={shotFileName(shot.url)}
+          onCopy={dataUrl => api.copyImage(dataUrl)}
+          onSave={async (dataUrl, name) => (await api.saveImage(dataUrl, name)).path ?? null}
+          onClose={() => openShot(null)}
+        />
+      )}
 
       {/* Must come after the toolbar in the DOM: see the note on WindowControls. */}
       <WindowControls />

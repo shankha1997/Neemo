@@ -1,12 +1,13 @@
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import { AppSettings, ProjectMetadata, ProjectOverrideConfig } from '../../shared/types';
+import { AppSettings, ProjectMetadata, ProjectOverrideConfig, ReverseTetherPersistedSession } from '../../shared/types';
 
 interface PersistedState {
   version: number;
   settings: AppSettings;
   projects: ProjectMetadata[];
+  reverseTetherSessions?: ReverseTetherPersistedSession[];
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -88,6 +89,26 @@ export class StorageService {
         const raw = fs.readFileSync(this.filePath, 'utf-8');
         const parsed = JSON.parse(raw);
         this.lastWritten = raw;
+        const reverseTetherSessions: ReverseTetherPersistedSession[] = Array.isArray(parsed.reverseTetherSessions)
+          ? parsed.reverseTetherSessions
+              .filter(
+                (s: any): s is ReverseTetherPersistedSession =>
+                  Boolean(
+                    s &&
+                      typeof s.deviceId === 'string' &&
+                      s.deviceId.trim() &&
+                      typeof s.port === 'number' &&
+                      Number.isFinite(s.port) &&
+                      (typeof s.previousProxy === 'string' || s.previousProxy === null)
+                  )
+              )
+              .map((s: ReverseTetherPersistedSession) => ({
+                deviceId: s.deviceId,
+                port: s.port,
+                previousProxy: s.previousProxy,
+                startedAt: typeof s.startedAt === 'number' ? s.startedAt : 0
+              }))
+          : [];
         this.memoryState = {
           version: parsed.version || 1,
           settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) },
@@ -99,7 +120,8 @@ export class StorageService {
             allocatedPort: null,
             uptimeSeconds: 0,
             errorMessage: undefined
-          }))
+          })),
+          ...(reverseTetherSessions.length > 0 ? { reverseTetherSessions } : {})
         };
         return;
       } catch (err) {
@@ -127,10 +149,12 @@ export class StorageService {
       uptimeSeconds: 0
     }));
 
+    const savedTethers = this.memoryState.reverseTetherSessions || [];
     const data: PersistedState = {
       version: this.memoryState.version,
       settings: this.memoryState.settings,
-      projects: sanitizedProjects
+      projects: sanitizedProjects,
+      ...(savedTethers.length > 0 ? { reverseTetherSessions: savedTethers } : {})
     };
 
     const json = JSON.stringify(data, null, 2);
@@ -223,5 +247,30 @@ export class StorageService {
     }
 
     this.saveState();
+  }
+
+  public static getReverseTetherSessions(): ReverseTetherPersistedSession[] {
+    if (!this.memoryState) this.loadState();
+    return (this.memoryState!.reverseTetherSessions || []).map(s => ({ ...s }));
+  }
+
+  public static upsertReverseTetherSession(session: ReverseTetherPersistedSession): void {
+    if (!this.memoryState) this.loadState();
+    const list = (this.memoryState!.reverseTetherSessions || []).filter(s => s.deviceId !== session.deviceId);
+    list.push({ ...session });
+    this.memoryState!.reverseTetherSessions = list;
+    this.saveState();
+    // Persist immediately so crash recovery never loses the device's previous proxy.
+    this.flush();
+  }
+
+  public static removeReverseTetherSession(deviceId: string): void {
+    if (!this.memoryState) this.loadState();
+    const prev = this.memoryState!.reverseTetherSessions || [];
+    const next = prev.filter(s => s.deviceId !== deviceId);
+    if (next.length === prev.length) return;
+    this.memoryState!.reverseTetherSessions = next;
+    this.saveState();
+    this.flush();
   }
 }

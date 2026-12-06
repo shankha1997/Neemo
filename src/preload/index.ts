@@ -25,14 +25,21 @@ import {
   QrPairingStatus,
   DeviceRunState,
   MobileDevAction,
-  McpToolAllowRule
+  McpToolAllowRule,
+  ReverseTetherActionResult,
+  ReverseTetherStatus,
+  ResourceSnapshot
 } from '../shared/types';
+import type { ApiRequestSpec, ApiResponse } from '../shared/api-client';
 import type {
   AgentApprovalRequest,
   AgentPolicyState,
   AgentVisualEffect,
   AndroidKeyCode,
   CursorGlobalInstallResult,
+  GlobalAllClientsInstallResult,
+  GlobalClientDetectionStatus,
+  GlobalClientInstallResult,
   KeyInputCommand,
   LiveSnapshotReply,
   LiveSnapshotRequest,
@@ -46,6 +53,7 @@ import type {
   ScrollInputCommand,
   StreamMetrics,
   StreamSessionState,
+  SupportedIdeClient,
   TouchInputCommand,
   TransferResult
 } from '../shared/mirror-types';
@@ -109,6 +117,8 @@ export const projectHubAPI = {
   checkPortAvailability: (port: number): Promise<boolean> => ipcRenderer.invoke(IPC_CHANNELS.PORTS_CHECK_AVAILABILITY, port),
   findPortProcess: (port: number): Promise<{ pid: number; processName: string } | null> =>
     ipcRenderer.invoke(IPC_CHANNELS.PORTS_FIND_PROCESS, port),
+  /** Every listening port on this machine with its process command line (empty when Windows does not share it). */
+  listListeningPorts: (): Promise<{ port: number; pid: number; command: string; self: boolean }[]> => ipcRenderer.invoke(IPC_CHANNELS.PORTS_LIST_LISTENING),
   getPortConnections: (port: number): Promise<PortConnectionInfo[]> => ipcRenderer.invoke(IPC_CHANNELS.PORTS_GET_CONNECTIONS, port),
   getActivePortAllocations: (): Promise<Record<number, string>> => ipcRenderer.invoke(IPC_CHANNELS.PORTS_GET_ACTIVE_ALLOCATIONS),
   killPortProcess: (port: number): Promise<{ success: boolean; pid?: number; processName?: string; error?: string }> =>
@@ -131,6 +141,15 @@ export const projectHubAPI = {
   getSettings: (): Promise<AppSettings> => ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_GET),
   saveSettings: (settings: Partial<AppSettings>): Promise<AppSettings> => ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_SAVE, settings),
   selectDirectory: (): Promise<string | null> => ipcRenderer.invoke(IPC_CHANNELS.DIALOG_SELECT_DIRECTORY),
+
+  // API client
+  apiSend: (sendId: string, request: ApiRequestSpec): Promise<ApiResponse> => ipcRenderer.invoke(IPC_CHANNELS.API_SEND, sendId, request),
+  apiCancel: (sendId: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.API_CANCEL, sendId),
+  apiPickFile: (): Promise<string | null> => ipcRenderer.invoke(IPC_CHANNELS.API_PICK_FILE),
+
+  // Resource usage (sampled only while watched)
+  watchResources: (on: boolean): void => ipcRenderer.send(IPC_CHANNELS.RESOURCES_WATCH, on),
+  onResourceSample: (cb: (snap: ResourceSnapshot) => void) => subscribe(IPC_CHANNELS.EVENT_RESOURCE_SAMPLE, cb),
   /** Open Neemo when the user signs in to Windows. */
   getStartup: (): Promise<StartupStatus> => ipcRenderer.invoke(IPC_CHANNELS.STARTUP_GET),
   setStartup: (enabled: boolean): Promise<StartupStatus> => ipcRenderer.invoke(IPC_CHANNELS.STARTUP_SET, enabled),
@@ -152,6 +171,12 @@ export const projectHubAPI = {
   mobileDevAction: (projectId: string, action: MobileDevAction): Promise<DeviceActionResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.DEVICES_DEV_ACTION, projectId, action),
   getDeviceRuns: (projectId?: string): Promise<DeviceRunState[]> => ipcRenderer.invoke(IPC_CHANNELS.DEVICES_RUN_GET, projectId),
+  startReverseTether: (deviceId: string, port?: number): Promise<ReverseTetherActionResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.DEVICES_REVERSE_TETHER_START, deviceId, port),
+  stopReverseTether: (deviceId: string): Promise<ReverseTetherActionResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.DEVICES_REVERSE_TETHER_STOP, deviceId),
+  getReverseTetherStatus: (deviceId?: string): Promise<ReverseTetherStatus> =>
+    ipcRenderer.invoke(IPC_CHANNELS.DEVICES_REVERSE_TETHER_STATUS, deviceId),
 
   // Device Mirror
   mirrorStart: (config: MirrorSessionConfigInput): Promise<StreamSessionState> =>
@@ -245,6 +270,22 @@ export const projectHubAPI = {
     ipcRenderer.invoke(IPC_CHANNELS.MCP_LIST_TOOLS),
   mcpInstallCursorGlobal: (transport: 'http' | 'stdio' = 'http'): Promise<CursorGlobalInstallResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.MCP_INSTALL_CURSOR_GLOBAL, transport),
+  mcpInstallClientGlobal: (
+    clientId: SupportedIdeClient,
+    options?: {
+      readonly transport?: 'http' | 'stdio';
+      readonly mode?: 'install_if_missing' | 'sync' | 'overwrite';
+    }
+  ): Promise<GlobalClientInstallResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MCP_INSTALL_CLIENT_GLOBAL, clientId, options),
+  mcpInstallAllClients: (options?: {
+    readonly transport?: 'http' | 'stdio';
+    readonly mode?: 'install_if_missing' | 'sync' | 'overwrite';
+    readonly onlyDetected?: boolean;
+  }): Promise<GlobalAllClientsInstallResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MCP_INSTALL_ALL_CLIENTS, options),
+  mcpGetClientStatuses: (): Promise<readonly GlobalClientDetectionStatus[]> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MCP_GET_CLIENT_STATUSES),
 
   // Terminal output
   getLogs: (projectId?: string): Promise<LogEntry[]> => ipcRenderer.invoke(IPC_CHANNELS.LOGS_GET_BY_PROJECT, projectId),
@@ -253,11 +294,15 @@ export const projectHubAPI = {
 
   // Push events
   onProjectStatus: (cb: (project: ProjectMetadata) => void) => subscribe(IPC_CHANNELS.EVENT_PROJECT_STATUS, cb),
+  onProjectsUpdated: (cb: (projects: ProjectMetadata[]) => void) => subscribe(IPC_CHANNELS.EVENT_PROJECTS_UPDATED, cb),
   onProjectLogs: (cb: (logs: LogEntry[]) => void) => subscribe(IPC_CHANNELS.EVENT_PROJECT_LOG_BATCH, cb),
   onPortForwardUpdated: (cb: (entry: PortForwardEntry) => void) => subscribe(IPC_CHANNELS.EVENT_PORT_FORWARD_UPDATED, cb),
   onTunnelStatus: (cb: (status: TunnelStatus) => void) => subscribe(IPC_CHANNELS.EVENT_TUNNEL_STATUS, cb),
+  onAppNavigate: (cb: (direction: 'back' | 'forward') => void) => subscribe(IPC_CHANNELS.EVENT_APP_NAVIGATE, cb),
   onDevicePairing: (cb: (status: QrPairingStatus) => void) => subscribe(IPC_CHANNELS.EVENT_DEVICE_PAIRING, cb),
   onDeviceRun: (cb: (state: DeviceRunState) => void) => subscribe(IPC_CHANNELS.EVENT_DEVICE_RUN, cb),
+  onReverseTetherStatus: (cb: (status: ReverseTetherStatus) => void) =>
+    subscribe(IPC_CHANNELS.EVENT_REVERSE_TETHER_STATUS, cb),
   onNetworkBatch: (cb: (entries: NetworkRequestEntry[]) => void) => subscribe(IPC_CHANNELS.EVENT_NETWORK_BATCH, cb),
   onNetworkCleared: (cb: (projectId: string | null) => void) => subscribe(IPC_CHANNELS.EVENT_NETWORK_CLEARED, cb),
   onConsoleBatch: (cb: (entries: ConsoleEntry[]) => void) => subscribe(IPC_CHANNELS.EVENT_CONSOLE_BATCH, cb),

@@ -2,10 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
   Bot,
-  Camera,
-  Check,
-  Copy,
-  Download,
   ExternalLink,
   LoaderCircle,
   PictureInPicture2,
@@ -40,7 +36,8 @@ import {
   updateStreamProfile,
   useMirrorState
 } from '../../../store/mirror';
-import { Badge, Button, Dialog, IconButton } from '../../ui';
+import { Badge, Button, IconButton } from '../../ui';
+import { ScreenshotEditor } from '../../ui/ScreenshotEditor';
 import type { WorkerControlOutbound } from './decode-worker-runtime';
 import { DeviceMirrorRail } from './DeviceMirrorRail';
 import { WebAudioPlayer } from './web-audio-player';
@@ -172,7 +169,6 @@ export const DeviceMirrorPanel: React.FC<DeviceMirrorPanelProps> = ({ devices, l
   const [stageSize, setStageSize] = useState({ width: 420, height: 560 });
   const [shot, setShot] = useState<ScreenshotPreview | null>(null);
   const [shotBusy, setShotBusy] = useState(false);
-  const [shotCopied, setShotCopied] = useState(false);
   const portDeviceRef = useRef<string | null>(null);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -618,7 +614,6 @@ export const DeviceMirrorPanel: React.FC<DeviceMirrorPanelProps> = ({ devices, l
       }
       const url = URL.createObjectURL(new Blob([data as Uint8Array<ArrayBuffer>], { type: 'image/png' }));
       const fileName = `${selectedDevice.name.replace(/\s+/g, '_')}-${Date.now()}.png`;
-      setShotCopied(false);
       setShot(prev => {
         if (prev) URL.revokeObjectURL(prev.url);
         return { url, data, widthPx, heightPx, fileName };
@@ -637,25 +632,25 @@ export const DeviceMirrorPanel: React.FC<DeviceMirrorPanelProps> = ({ devices, l
     });
   }, []);
 
-  const copyShot = async () => {
-    if (!shot) return;
+  // The editor hands over the marked-up picture as a PNG data URL.
+  const pngBytes = (dataUrl: string) => Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(',') + 1)), c => c.charCodeAt(0));
+
+  const copyShot = async (dataUrl: string) => {
     try {
-      await window.projectHubAPI.mirrorCopyImage(shot.data);
-      setShotCopied(true);
-      toast('Screenshot copied to the clipboard', 'success');
-    } catch (err) {
-      toast(err instanceof Error ? err.message : 'Could not copy the screenshot', 'error');
+      await window.projectHubAPI.mirrorCopyImage(pngBytes(dataUrl));
+      return true;
+    } catch {
+      return false;
     }
   };
 
-  const saveShot = async () => {
-    if (!shot) return;
+  const saveShot = async (dataUrl: string, fileName: string) => {
     const res = await window.projectHubAPI.mirrorSaveBinary({
-      defaultName: shot.fileName,
+      defaultName: `${fileName}.png`,
       filters: [{ name: 'PNG Image', extensions: ['png'] }],
-      data: shot.data
+      data: pngBytes(dataUrl)
     });
-    if (!res.canceled && res.path) toast(`Saved screenshot to ${res.path}`, 'success');
+    return !res.canceled && res.path ? res.path : null;
   };
 
   const handlePopOut = () => {
@@ -1387,37 +1382,16 @@ export const DeviceMirrorPanel: React.FC<DeviceMirrorPanelProps> = ({ devices, l
         </div>
       )}
 
-      <Dialog
-        open={Boolean(shot)}
-        onClose={closeShot}
-        wide
-        icon={<Camera size={16} />}
-        title="Screenshot"
-        description={shot ? `${selectedDevice?.name ?? 'Device'} · ${shot.widthPx}×${shot.heightPx}` : undefined}
-        footer={
-          <>
-            <Button variant="ghost" onClick={closeShot}>
-              Close
-            </Button>
-            <Button variant="secondary" icon={<Download size={13} />} onClick={() => void saveShot()}>
-              Save as…
-            </Button>
-            <Button
-              variant="primary"
-              icon={shotCopied ? <Check size={13} /> : <Copy size={13} />}
-              onClick={() => void copyShot()}
-            >
-              {shotCopied ? 'Copied' : 'Copy to clipboard'}
-            </Button>
-          </>
-        }
-      >
-        {shot && (
-          <div className="mirror-shot">
-            <img src={shot.url} alt="Device screenshot" draggable={false} />
-          </div>
-        )}
-      </Dialog>
+      {shot && (
+        <ScreenshotEditor
+          src={shot.url}
+          subtitle={`${selectedDevice?.name ?? 'Device'} · ${shot.widthPx}×${shot.heightPx}`}
+          fileName={shot.fileName.replace(/.png$/i, '')}
+          onCopy={copyShot}
+          onSave={saveShot}
+          onClose={closeShot}
+        />
+      )}
     </section>
   );
 };

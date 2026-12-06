@@ -23,6 +23,7 @@ export const IPC_CHANNELS = {
   PORTS_KILL_PROCESS: 'ports:kill-process',
   PORTS_GET_CONNECTIONS: 'ports:get-connections',
   PORTS_FIND_PROCESS: 'ports:find-process',
+  PORTS_LIST_LISTENING: 'ports:list-listening',
 
   // Public links: Neemo's bundled dev tunnel CLI and its GitHub sign-in
   TUNNEL_GET_STATUS: 'tunnel:get-status',
@@ -48,6 +49,10 @@ export const IPC_CHANNELS = {
   DEVICES_RUN_GET: 'devices:run-get',
   /** Reload / dev menu / React Native DevTools / inspect the WebView (MobileDevAction). */
   DEVICES_DEV_ACTION: 'devices:dev-action',
+  /** USB reverse tethering (share PC internet with a USB-connected Android device). */
+  DEVICES_REVERSE_TETHER_START: 'devices:reverse-tether-start',
+  DEVICES_REVERSE_TETHER_STOP: 'devices:reverse-tether-stop',
+  DEVICES_REVERSE_TETHER_STATUS: 'devices:reverse-tether-status',
 
   // Device Mirror (WebCodecs/WebGL2 streaming, HID input, ADB sync & logcat)
   MIRROR_START: 'mirror:start',
@@ -94,11 +99,20 @@ export const IPC_CHANNELS = {
   MCP_UPDATE_POLICY_SETTINGS: 'mcp:update-policy-settings',
   MCP_LIST_TOOLS: 'mcp:list-tools',
   MCP_INSTALL_CURSOR_GLOBAL: 'mcp:install-cursor-global',
+  MCP_INSTALL_CLIENT_GLOBAL: 'mcp:install-client-global',
+  MCP_INSTALL_ALL_CLIENTS: 'mcp:install-all-clients',
+  MCP_GET_CLIENT_STATUSES: 'mcp:get-client-statuses',
 
   // Settings & Storage
   SETTINGS_GET: 'settings:get',
   SETTINGS_SAVE: 'settings:save',
   DIALOG_SELECT_DIRECTORY: 'dialog:select-directory',
+  /** API Client: send a request from the main process / cancel it / pick a file for a form-data field. */
+  API_SEND: 'api:send',
+  API_CANCEL: 'api:cancel',
+  API_PICK_FILE: 'api:pick-file',
+  /** Renderer → main (send): start / stop resource sampling for this window (Resources view). */
+  RESOURCES_WATCH: 'resources:watch',
   SHELL_OPEN_EXTERNAL: 'shell:open-external',
   /** Open Neemo when the user signs in to Windows: read / change (StartupStatus). */
   STARTUP_GET: 'startup:get',
@@ -133,12 +147,18 @@ export const IPC_CHANNELS = {
 
   // Push notifications (Main -> Renderer)
   EVENT_PROJECT_STATUS: 'event:project-status',
+  EVENT_PROJECTS_UPDATED: 'event:projects-updated',
   EVENT_PROJECT_LOG_BATCH: 'event:project-log-batch',
   EVENT_PORT_FORWARD_UPDATED: 'event:port-forward-updated',
   EVENT_TUNNEL_STATUS: 'event:tunnel-status',
+  /** Mouse back / forward buttons (Windows app-command) pressed over the app window: 'back' | 'forward'. */
+  EVENT_APP_NAVIGATE: 'event:app-navigate',
+  /** ResourceSnapshot: per-project CPU / memory / I/O, every 2 s while watched. */
+  EVENT_RESOURCE_SAMPLE: 'event:resource-sample',
   EVENT_SCAN_PROGRESS: 'event:scan-progress',
   EVENT_DEVICE_PAIRING: 'event:device-pairing',
   EVENT_DEVICE_RUN: 'event:device-run',
+  EVENT_REVERSE_TETHER_STATUS: 'event:reverse-tether-status',
   EVENT_NETWORK_BATCH: 'event:network-batch',
   EVENT_NETWORK_CLEARED: 'event:network-cleared',
   EVENT_CONSOLE_BATCH: 'event:console-batch',
@@ -180,6 +200,10 @@ export const SIM_CHANNELS = {
   /** Download manager: list ({ items, directory }) and actions on one item or the list. */
   DOWNLOADS_LIST: 'sim:downloads-list',
   DOWNLOADS_ACTION: 'sim:downloads-action',
+  /** Screenshot of the visible page (PNG data URL), then copy / save the annotated result. */
+  CAPTURE_PAGE: 'sim:capture-page',
+  COPY_IMAGE: 'sim:copy-image',
+  SAVE_IMAGE: 'sim:save-image',
   /** main -> simulator */
   COMMAND: 'sim:command',
   STATS: 'sim:stats',

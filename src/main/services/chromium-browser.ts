@@ -9,7 +9,9 @@ import {
   WebContents,
   WebContentsView,
   Input,
-  nativeTheme
+  nativeTheme,
+  clipboard,
+  nativeImage
 } from 'electron';
 import path from 'path';
 import fs from 'fs';
@@ -90,6 +92,10 @@ export type SimCommand =
   | { type: 'downloads' }
   /** The page took focus (a click inside it) — close any open popover. */
   | { type: 'page-focused' };
+
+/** CDP binding + isolated world that report the mouse back / forward buttons pressed over a page. */
+const MOUSE_NAV_BINDING = "__neemoMouseNav";
+const MOUSE_NAV_WORLD = "neemo-mouse-nav";
 
 const sink: RecorderSink = {
   upsertRequest: entry => NetworkTracker.upsert(entry),
@@ -294,6 +300,11 @@ export class ChromiumBrowserManager {
     });
     win.setMenu(null);
     trackWindowState(win);
+    // Mouse back / forward buttons (Windows app commands) step the page's history, also over the page and DevTools.
+    win.on('app-command', (_e, command) => {
+      const type = command === 'browser-backward' ? 'back' : command === 'browser-forward' ? 'forward' : null;
+      if (type && !win.isDestroyed()) win.webContents.send(SIM_CHANNELS.COMMAND, { type });
+    });
 
     const s: SimSession = {
       projectId,
@@ -664,6 +675,26 @@ export class ChromiumBrowserManager {
     page.once('destroyed', () => this.detach(s));
   }
 
+  /**
+   * Mouse back / forward buttons over the page. Chromium gives them to the page
+   * as buttons 3 / 4 (Windows' WM_APPCOMMAND doesn't reliably reach the window),
+   * so a listener in an isolated world — invisible to the page's own scripts —
+   * reports them through a CDP binding.
+   */
+  private static async installMouseNav(dbg: Electron.Debugger): Promise<void> {
+    const source = `addEventListener('mouseup', e => {
+      if (e.button !== 3 && e.button !== 4) return;
+      e.preventDefault();
+      ${MOUSE_NAV_BINDING}(e.button === 3 ? 'back' : 'forward');
+    }, true);`;
+    try {
+      await dbg.sendCommand('Runtime.addBinding', { name: MOUSE_NAV_BINDING, executionContextName: MOUSE_NAV_WORLD });
+      await dbg.sendCommand('Page.addScriptToEvaluateOnNewDocument', { source, worldName: MOUSE_NAV_WORLD, runImmediately: true });
+    } catch (err) {
+      console.warn('[Neemo] Mouse back/forward buttons unavailable in the page:', err);
+    }
+  }
+
   private static async attachDebugger(s: SimSession): Promise<void> {
     const page = s.page;
     if (!page || page.isDestroyed()) return;
@@ -693,6 +724,11 @@ export class ChromiumBrowserManager {
     s.cssAgentEnabled = false;
 
     const onMessage = (_event: unknown, method: string, params: any) => {
+      if (method === 'Runtime.bindingCalled' && params?.name === MOUSE_NAV_BINDING) {
+        const type = params.payload === 'forward' ? 'forward' : 'back';
+        if (!s.window.isDestroyed()) s.window.webContents.send(SIM_CHANNELS.COMMAND, { type });
+        return;
+      }
       recorder.handle(method, params);
       if (method === 'CSS.styleSheetAdded' && params?.header?.styleSheetId) {
         const h = params.header;
@@ -733,6 +769,7 @@ export class ChromiumBrowserManager {
     dbg.on('detach', onDetach);
 
     await recorder.enable();
+    await this.installMouseNav(dbg);
     NetworkTracker.setBodyFetcher(s.projectId, requestId => recorder.fetchResponseBody(requestId));
     this.emitSession(s);
   }
@@ -998,6 +1035,43 @@ export class ChromiumBrowserManager {
       const s = this.sessionForSender(event.sender);
       if (!s || !args?.action) return { ok: false, error: 'Unknown browser window' };
       return DownloadManager.act(s.projectId, args.action, args.id, s.window);
+    });
+
+    ipcMain.handle(SIM_CHANNELS.CAPTURE_PAGE, async event => {
+      const s = this.sessionForSender(event.sender);
+      if (!s?.page || s.page.isDestroyed()) return { ok: false, error: 'The page is not loaded' };
+      try {
+        const image = await s.page.capturePage();
+        if (image.isEmpty()) return { ok: false, error: 'The page has nothing to capture yet' };
+        // DevTools is a separate native view, so it is captured on its own; the simulator puts the two together.
+        const view = s.devtoolsView;
+        const dt = s.devtoolsBounds?.visible && view && !view.webContents.isDestroyed() ? await view.webContents.capturePage() : null;
+        return { ok: true, dataUrl: image.toDataURL(), devtoolsDataUrl: dt && !dt.isEmpty() ? dt.toDataURL() : undefined, url: s.page.getURL() };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    });
+
+    ipcMain.handle(SIM_CHANNELS.COPY_IMAGE, (_event, dataUrl: string) => {
+      const image = typeof dataUrl === 'string' && dataUrl.startsWith('data:image/png;base64,') ? nativeImage.createFromDataURL(dataUrl) : null;
+      if (!image || image.isEmpty()) return false;
+      clipboard.writeImage(image);
+      return true;
+    });
+
+    ipcMain.handle(SIM_CHANNELS.SAVE_IMAGE, async (event, args: { dataUrl: string; name?: string }) => {
+      const s = this.sessionForSender(event.sender);
+      const prefix = 'data:image/png;base64,';
+      if (!s || typeof args?.dataUrl !== 'string' || !args.dataUrl.startsWith(prefix)) return { ok: false };
+      const safe = String(args.name || 'screenshot').replace(/[\\/:*?"<>|]+/g, '-').slice(0, 80);
+      const result = await dialog.showSaveDialog(s.window, {
+        title: 'Save screenshot',
+        defaultPath: path.join(app.getPath('pictures'), `${safe}.png`),
+        filters: [{ name: 'PNG image', extensions: ['png'] }]
+      });
+      if (result.canceled || !result.filePath) return { ok: false, canceled: true };
+      await fs.promises.writeFile(result.filePath, Buffer.from(args.dataUrl.slice(prefix.length), 'base64'));
+      return { ok: true, path: result.filePath };
     });
 
     ipcMain.handle(SIM_CHANNELS.OPEN_EXTERNAL, async (_event, url: string) => {

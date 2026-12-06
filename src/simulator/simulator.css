@@ -1094,10 +1094,31 @@ button {
   }
 }
 
-@media (max-width: 860px) {
+.sim-narrow-only {
+  display: none;
+}
+
+/* Every toolbar item is fixed-width, so a narrow window would push them under the window buttons. */
+@media (max-width: 1100px) {
+  .sim-omnibox {
+    margin-right: 16px;
+  }
+}
+
+@media (max-width: 960px) {
   .sim-chip-name,
-  .sim-counter-failed {
+  .sim-counter-failed,
+  .sim-wide-only {
     display: none;
+  }
+  .sim-menu-item.sim-narrow-only {
+    display: flex;
+  }
+  .sim-menu-sep.sim-narrow-only {
+    display: block;
+  }
+  .sim-omnibox {
+    min-width: 100px;
   }
 }
 

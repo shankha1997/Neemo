@@ -1,0 +1,268 @@
+/* Screenshot editor: a centred modal over a scrim (DevTools' native view hides while it is open) */
+.shot {
+  position: fixed;
+  inset: 0;
+  z-index: 2000; /* with the app's dialogs; below the window buttons (6000) */
+  display: grid;
+  place-items: center;
+  padding: calc(var(--titlebar-height, 46px) + 12px) 24px 24px;
+  background: var(--overlay);
+  animation: shot-fade 120ms var(--ease-out);
+  -webkit-app-region: no-drag;
+}
+.shot-dialog {
+  position: relative;
+  width: min(1180px, 100%);
+  height: min(820px, 100%);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg-elevated);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-md);
+}
+.shot-head {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 14px 16px 4px;
+  min-width: 0;
+}
+.shot-title {
+  font-weight: 700;
+  font-size: var(--text-md);
+}
+.shot-url {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+.shot-bar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px 10px;
+  border-bottom: 1px solid var(--border);
+}
+.shot-bar button,
+.shot-text {
+  -webkit-app-region: no-drag;
+}
+.shot-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.shot-sep {
+  width: 1px;
+  height: 20px;
+  margin: 0 6px;
+  background: var(--border-strong);
+}
+.shot-grow {
+  flex: 1;
+}
+.shot-btn,
+.shot-action,
+.shot-swatch {
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.shot-btn {
+  width: 32px;
+  height: 32px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--radius-md);
+  color: var(--text-2);
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.shot-btn:hover:not(:disabled) {
+  background: var(--neutral-soft);
+  color: var(--text);
+}
+.shot-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.shot-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.shot-btn:focus-visible,
+.shot-swatch:focus-visible,
+.shot-action:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+.shot-dot {
+  display: block;
+  border-radius: 50%;
+  background: currentColor;
+}
+.shot-swatch {
+  width: 20px;
+  height: 20px;
+  margin: 0 2px;
+  border-radius: 50%;
+  border: 2px solid var(--border-strong);
+}
+.shot-swatch.active {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.shot-action {
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  margin-left: 4px;
+  border-radius: var(--radius-full);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.shot-action:hover {
+  background: var(--surface-3);
+}
+.shot-action--primary {
+  background: var(--accent-gradient);
+  color: var(--text-on-accent);
+}
+.shot-action--primary:hover {
+  background: var(--accent-gradient);
+  filter: brightness(1.08);
+}
+.shot-stage {
+  flex: 1;
+  min-height: 0;
+  /* flex, not grid: the canvas max-height: 100% needs a definite container height */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overflow: hidden;
+  background: var(--bg-sunken);
+  position: relative; /* containing block for .shot-text */
+}
+.shot-canvas {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: var(--radius-md);
+  box-shadow: 0 0 0 1px var(--border), var(--shadow-md);
+  cursor: crosshair;
+  touch-action: none;
+}
+.shot-canvas--text {
+  cursor: text;
+}
+.shot-canvas--eraser {
+  cursor: cell;
+}
+.shot-text {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  transform: translateY(-4px);
+}
+.shot-text textarea {
+  min-width: 160px;
+  min-height: 34px;
+  padding: 4px 6px;
+  border: 1px dashed var(--border-focus);
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.25);
+  font-family: var(--font-sans);
+  font-weight: 600;
+  resize: both;
+  outline: none;
+  field-sizing: content;
+}
+.shot-text .shot-btn {
+  width: 26px;
+  height: 26px;
+  background: var(--surface-2);
+}
+.shot-notice {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  border-radius: var(--radius-full);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-md);
+  font-size: var(--text-xs);
+  max-width: 80vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes shot-fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shot {
+    animation: none;
+  }
+}
+
+/* Narrow windows (a popped-out Device Mirror, a small browser window): every row of chrome
+   is height the picture loses, so the title row goes, buttons shrink and Copy / Save keep only
+   their icons. The toolbar then fits in one or two rows instead of four. */
+.shot-dialog {
+  container-type: inline-size;
+}
+@media (max-width: 700px) {
+  .shot {
+    padding: calc(var(--titlebar-height, 46px) + 4px) 8px 8px;
+  }
+}
+@container (max-width: 700px) {
+  .shot-head,
+  .shot-sep,
+  .shot-action__label {
+    display: none;
+  }
+  .shot-bar {
+    gap: 2px;
+    padding: 6px 8px;
+  }
+  .shot-btn {
+    width: 28px;
+    height: 28px;
+  }
+  .shot-swatch {
+    width: 18px;
+    height: 18px;
+    margin: 0 1px;
+  }
+  .shot-action {
+    width: 30px;
+    padding: 0;
+    justify-content: center;
+    margin-left: 2px;
+  }
+  .shot-stage {
+    padding: 8px;
+  }
+}

@@ -68,7 +68,10 @@ function processesLocking(file) {
 // check here and say plainly what to do.
 function ensureUnpackedIsWritable(root) {
   if (process.platform !== 'win32') return;
-  const asar = path.join(root, 'release', 'Neemo', 'win-unpacked', 'resources', 'app.asar');
+  // Each version builds into release/Neemo/<version>; only a rebuild of the current version
+  // (build:unpacked / package don't bump it) reuses an existing win-unpacked.
+  const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const asar = path.join(root, 'release', 'Neemo', version, 'win-unpacked', 'resources', 'app.asar');
   if (!fs.existsSync(asar)) return;
   // Opening the file would succeed (Node opens with full sharing); what fails is
   // deleting it, so test with a rename, which needs the same access.
@@ -95,10 +98,11 @@ function cleanMsiTemp() {
   const root = path.resolve(__dirname, '..');
   stopProcessesRunningFromRelease(root);
   ensureUnpackedIsWritable(root);
-  const tempDirs = [
-    path.join(root, 'release', '__msi-x64'),
-    path.join(root, 'release', 'Neemo', '__msi-x64')
-  ];
+  const releaseRoot = path.join(root, 'release', 'Neemo');
+  const versionDirs = fs.existsSync(releaseRoot)
+    ? fs.readdirSync(releaseRoot, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => path.join(releaseRoot, d.name, '__msi-x64'))
+    : [];
+  const tempDirs = [path.join(root, 'release', '__msi-x64'), path.join(releaseRoot, '__msi-x64'), ...versionDirs];
 
   // 1. Terminate any lingering WiX light.exe or candle.exe processes
   if (process.platform === 'win32') {

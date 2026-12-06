@@ -45,6 +45,7 @@ const READ_ONLY_TOOL_NAMES = new Set([
   'get_screenshot',
   'get_ui_tree',
   'read_logs',
+  'get_reverse_tether_status',
   'wait_for_element',
   'list_projects',
   'get_project',
@@ -61,7 +62,8 @@ const READ_ONLY_TOOL_NAMES = new Set([
   'webview_focus_state',
   'webview_screenshot',
   'webview_console',
-  'webview_network'
+  'webview_network',
+  'webview_wait_for'
 ]);
 
 export function isReadOnlyMcpTool(toolName: string, args?: Record<string, unknown>): boolean {

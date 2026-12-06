@@ -20,6 +20,7 @@ import type {
   LogcatFilter,
   MirrorSessionConfigInput,
   ScrollInputCommand,
+  SupportedIdeClient,
   TouchInputCommand
 } from '../shared/mirror-types';
 import { DiscoveryEngine } from './services/discovery-engine';
@@ -33,18 +34,25 @@ import { NetworkTracker } from './services/network-tracker';
 import { ConsoleService } from './services/console-service';
 import { ChromiumBrowserManager } from './services/chromium-browser';
 import { DeviceManager } from './services/device-manager';
+import { ReverseTetherService } from './services/reverse-tether-service';
 import { MirrorManager } from './services/mirror/mirror-manager';
 import { McpService } from './services/mcp/mcp-service';
 import { isNetworkError } from './services/tunnel-cli';
 import { checkInternet } from './services/connectivity';
 import { getStartupStatus, setStartup } from './startup';
+import { ApiClientService } from './services/api-client-service';
+import { ResourceMonitor } from './services/resource-monitor';
+import type { ApiRequestSpec } from '../shared/api-client';
 
 /**
  * Start a project on its designated port. When the port is busy a conflict is
  * returned (Neemo never silently moves a project to another port) together
  * with a suggested free port the user can opt into.
  */
-export async function startProjectById(id: string, options: { port?: number } = {}): Promise<StartProjectResult> {
+export async function startProjectById(
+  id: string,
+  options: { port?: number; onConflict?: 'fail' | 'use_suggested' | 'kill_existing' } = {}
+): Promise<StartProjectResult> {
   if (!id || typeof id !== 'string') {
     return { success: false, error: 'Invalid project ID provided.' };
   }
@@ -61,29 +69,77 @@ export async function startProjectById(id: string, options: { port?: number } = 
   }
 
   const requested = typeof options.port === 'number' && options.port > 0 && options.port <= 65535 ? options.port : undefined;
-  const port = requested || project.preferredPort || project.configuredPort || 3000;
+  let port = requested || project.preferredPort || project.configuredPort || 3000;
   const isFree = (await PortManager.isPortAvailable(port)) && !(await PortManager.isPortListening(port, 300));
 
   if (!isFree) {
+    const onConflict = options.onConflict ?? 'fail';
     const procInfo = await PortManager.findProcessOnPort(port);
     const suggestedPort = await PortManager.suggestFreePort(project, port);
-    return {
-      success: false,
-      conflict: {
-        hasConflict: true,
-        port,
-        pid: procInfo?.pid,
-        processName: procInfo?.processName || 'Another process',
-        projectId: project.id,
-        projectName: project.customDisplayName || project.name,
-        suggestedPort
-      },
-      error: `Port ${port} is in use by ${procInfo?.processName || 'another process'}${procInfo?.pid ? ` (PID ${procInfo.pid})` : ''}.`
+    const conflict = {
+      hasConflict: true,
+      port,
+      pid: procInfo?.pid,
+      processName: procInfo?.processName || 'Another process',
+      projectId: project.id,
+      projectName: project.customDisplayName || project.name,
+      suggestedPort
     };
+
+    if (onConflict === 'use_suggested') {
+      if (!suggestedPort) {
+        return {
+          success: false,
+          conflict,
+          error: `Port ${port} is in use and no free suggested port could be found.`
+        };
+      }
+      port = suggestedPort;
+    } else if (onConflict === 'kill_existing') {
+      const ownerRunning = ProcessManager.getAllRunning().find(r => r.allocatedPort === port);
+      if (ownerRunning && ownerRunning.project.id !== project.id) {
+        await PortForwardingService.stopForwarding(
+          ownerRunning.project.id,
+          `Port ${port} reassigned to ${project.customDisplayName || project.name}`
+        ).catch(() => false);
+        await ProcessManager.stopProject(ownerRunning.project.id, true);
+        ChromiumBrowserManager.closeBrowser(ownerRunning.project.id, true);
+      }
+
+      const freedByStop = (await PortManager.isPortAvailable(port)) && !(await PortManager.isPortListening(port, 150));
+      if (!freedByStop) {
+        const killRes = await PortManager.killProcessOnPort(port);
+        if (!killRes.success) {
+          return {
+            success: false,
+            conflict,
+            error: killRes.error || `Failed to free port ${port}.`
+          };
+        }
+      }
+
+      for (let i = 0; i < 10; i++) {
+        if ((await PortManager.isPortAvailable(port)) && !(await PortManager.isPortListening(port, 150))) break;
+        await new Promise(r => setTimeout(r, 200));
+      }
+      if (!(await PortManager.isPortAvailable(port)) || (await PortManager.isPortListening(port, 150))) {
+        return {
+          success: false,
+          conflict,
+          error: `Port ${port} is still in use after stopping the blocking process.`
+        };
+      }
+    } else {
+      return {
+        success: false,
+        conflict,
+        error: `Port ${port} is in use by ${procInfo?.processName || 'another process'}${procInfo?.pid ? ` (PID ${procInfo.pid})` : ''}.`
+      };
+    }
   }
 
   PortManager.registerPort(port, project.id);
-  return ProcessManager.startProject(stored, port);
+  return ProcessManager.startProject(project, port);
 }
 
 export function registerIpcHandlers(mainWindow: BrowserWindow): void {
@@ -133,6 +189,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
   PortForwardingService.onTunnelStatus(status => send(IPC_CHANNELS.EVENT_TUNNEL_STATUS, status));
   DeviceManager.onPairingStatus(status => send(IPC_CHANNELS.EVENT_DEVICE_PAIRING, status));
   DeviceManager.onRunChange(state => send(IPC_CHANNELS.EVENT_DEVICE_RUN, state));
+  ReverseTetherService.onStatusChanged(status => send(IPC_CHANNELS.EVENT_REVERSE_TETHER_STATUS, status));
 
   MirrorManager.onStateChanged(state => send(IPC_CHANNELS.EVENT_MIRROR_STATE, state));
   MirrorManager.onMetrics(metrics => send(IPC_CHANNELS.EVENT_MIRROR_METRICS, metrics));
@@ -145,6 +202,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
   McpService.onApprovalResolved(payload => send(IPC_CHANNELS.EVENT_MCP_APPROVAL_RESOLVED, payload));
   McpService.onPolicyChanged(policy => send(IPC_CHANNELS.EVENT_MCP_POLICY_CHANGED, policy));
   McpService.onStatusChanged(status => send(IPC_CHANNELS.EVENT_MCP_STATUS, status));
+  McpService.onProjectsUpdated(projects => send(IPC_CHANNELS.EVENT_PROJECTS_UPDATED, projects));
   // Network / console batches only go to the app window for projects it is
   // showing (it says which via FEEDS_WATCH). A page making hundreds of
   // requests no longer costs the app window anything while it shows
@@ -163,6 +221,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     if (main && !sameDocument) {
       watched.network.clear();
       watched.console.clear();
+      ResourceMonitor.setWatching(mainWindow.webContents.id, false);
     }
   });
   const pushWatched = <T extends { projectId: string }>(channel: string, set: Set<string>, entries: T[]) => {
@@ -321,8 +380,10 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     return found ? ConfigManager.applyOverrides([found])[0] : null;
   });
 
-  ipcMain.handle(IPC_CHANNELS.PROJECTS_START, async (_event, id: string, options?: { port?: number }) =>
-    startProjectById(id, options || {})
+  ipcMain.handle(
+    IPC_CHANNELS.PROJECTS_START,
+    async (_event, id: string, options?: { port?: number; onConflict?: 'fail' | 'use_suggested' | 'kill_existing' }) =>
+      startProjectById(id, options || {})
   );
 
   ipcMain.handle(IPC_CHANNELS.PROJECTS_RESOLVE_PORT_CONFLICT, async (_event, projectId: string, killExisting: boolean) => {
@@ -453,6 +514,35 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
   ipcMain.handle(IPC_CHANNELS.DEVICES_RUN_CANCEL, async (_event, projectId: string) => DeviceManager.cancelRun(str(projectId)));
   ipcMain.handle(IPC_CHANNELS.DEVICES_DEV_ACTION, async (_event, projectId: string, action: MobileDevAction) => DeviceManager.devAction(str(projectId), action));
   ipcMain.handle(IPC_CHANNELS.DEVICES_RUN_GET, async (_event, projectId?: string) => DeviceManager.getRuns(str(projectId) || undefined));
+  ipcMain.handle(IPC_CHANNELS.DEVICES_REVERSE_TETHER_START, async (_event, deviceId: string, port?: number) => {
+    try {
+      const result = await ReverseTetherService.start(str(deviceId), typeof port === 'number' ? port : undefined);
+      return { success: true, ...result };
+    } catch (err) {
+      return {
+        success: false,
+        deviceId: str(deviceId),
+        error: err instanceof Error ? err.message : String(err)
+      };
+    }
+  });
+  ipcMain.handle(IPC_CHANNELS.DEVICES_REVERSE_TETHER_STOP, async (_event, deviceId: string) => {
+    try {
+      return await ReverseTetherService.stop(str(deviceId));
+    } catch (err) {
+      return {
+        success: false,
+        deviceId: str(deviceId),
+        stopped: false,
+        restoredProxy: null,
+        proxyStopped: false,
+        error: err instanceof Error ? err.message : String(err)
+      };
+    }
+  });
+  ipcMain.handle(IPC_CHANNELS.DEVICES_REVERSE_TETHER_STATUS, async (_event, deviceId?: string) =>
+    ReverseTetherService.getStatus(str(deviceId) || undefined)
+  );
 
   // ------------------------------------------------ device mirror & embedded mcp
 
@@ -626,6 +716,32 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
   ipcMain.handle(IPC_CHANNELS.MCP_INSTALL_CURSOR_GLOBAL, async (_event, transport: 'http' | 'stdio' = 'http') =>
     McpService.installCursorGlobalConfig(transport === 'stdio' ? 'stdio' : 'http')
   );
+  const validClients = new Set<SupportedIdeClient>(['antigravity', 'claude-code', 'cursor', 'grok-build', 'vscode']);
+  ipcMain.handle(
+    IPC_CHANNELS.MCP_INSTALL_CLIENT_GLOBAL,
+    async (
+      _event,
+      clientId: SupportedIdeClient,
+      options?: { readonly transport?: 'http' | 'stdio'; readonly mode?: 'install_if_missing' | 'sync' | 'overwrite' }
+    ) => {
+      if (!validClients.has(clientId)) {
+        throw new Error(`Unsupported AI client: "${String(clientId)}"`);
+      }
+      return McpService.installClientGlobal(clientId, options);
+    }
+  );
+  ipcMain.handle(
+    IPC_CHANNELS.MCP_INSTALL_ALL_CLIENTS,
+    async (
+      _event,
+      options?: {
+        readonly transport?: 'http' | 'stdio';
+        readonly mode?: 'install_if_missing' | 'sync' | 'overwrite';
+        readonly onlyDetected?: boolean;
+      }
+    ) => McpService.installAllClients(options)
+  );
+  ipcMain.handle(IPC_CHANNELS.MCP_GET_CLIENT_STATUSES, async () => McpService.getClientStatuses());
 
   ipcMain.handle(IPC_CHANNELS.TUNNEL_GET_STATUS, async (_event, refresh?: boolean) =>
     refresh ? PortForwardingService.refreshTunnelAccount() : PortForwardingService.getTunnelStatus()
@@ -639,6 +755,12 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
   ipcMain.handle(IPC_CHANNELS.PORTS_CHECK_AVAILABILITY, async (_event, port: number) => {
     if (typeof port !== 'number' || port <= 0 || port > 65535) return false;
     return (await PortManager.isPortAvailable(port)) && !(await PortManager.isPortListening(port, 300));
+  });
+
+  ipcMain.handle(IPC_CHANNELS.PORTS_LIST_LISTENING, async () => {
+    const ports = await PortManager.getAllListeningPorts(1500);
+    const info = await PortManager.getProcessInfo([...new Set(ports.values())]);
+    return [...ports].map(([port, pid]) => ({ port, pid, command: info.get(pid)?.cmd ?? '', self: pid === process.pid })).sort((a, b) => a.port - b.port);
   });
 
   ipcMain.handle(IPC_CHANNELS.PORTS_FIND_PROCESS, async (_event, port: number) => {
@@ -752,6 +874,25 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
   ipcMain.handle(IPC_CHANNELS.STARTUP_SET, async (_event, enabled: boolean) => setStartup(enabled === true));
 
   ipcMain.handle(IPC_CHANNELS.NET_CHECK_ONLINE, async () => (net.isOnline() ? checkInternet() : false));
+
+  // ------------------------------------------------------------ API client
+
+  ipcMain.handle(IPC_CHANNELS.API_SEND, async (_event, sendId: string, req: ApiRequestSpec) => ApiClientService.send(String(sendId), req));
+  ipcMain.handle(IPC_CHANNELS.API_CANCEL, async (_event, sendId: string) => ApiClientService.cancel(String(sendId)));
+  ipcMain.handle(IPC_CHANNELS.API_PICK_FILE, async () => {
+    const result = await dialog.showOpenDialog(mainWindow, { properties: ['openFile'], title: 'Choose a file to send' });
+    if (result.canceled || result.filePaths.length === 0) return null;
+    return result.filePaths[0];
+  });
+
+  // ------------------------------------------------------- resource usage
+
+  ResourceMonitor.onSample(snap => send(IPC_CHANNELS.EVENT_RESOURCE_SAMPLE, snap));
+  ipcMain.on(IPC_CHANNELS.RESOURCES_WATCH, (event, on: boolean) => {
+    const id = event.sender.id;
+    ResourceMonitor.setWatching(id, on === true);
+    if (on === true) event.sender.once('destroyed', () => ResourceMonitor.setWatching(id, false));
+  });
 
   ipcMain.handle(IPC_CHANNELS.DIALOG_SELECT_DIRECTORY, async () => {
     const result = await dialog.showOpenDialog(mainWindow, {

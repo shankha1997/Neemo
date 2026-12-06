@@ -1,10 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import { Bot, FolderOpen, Monitor, Moon, Plug, Plus, RefreshCw, Sun, Trash2, CircleCheck } from 'lucide-react';
+import { Bot, Check, FolderOpen, Monitor, Moon, Plug, Plus, RefreshCw, Sun, Trash2, CircleCheck } from 'lucide-react';
 import { useProjectHub } from '../../context/ProjectHubContext';
-import { Button, IconButton, Kbd, Segmented, Switch } from '../ui';
+import { Badge, Button, IconButton, Kbd, Segmented, Switch } from '../ui';
 import { folderName } from '../../lib/format';
+import { ACCENTS, DEFAULT_ACCENT, accentGradient } from '../../../shared/accents';
 import { useStartup } from '../../store/startup';
-import { setConnectModalOpen, updateMcpConfig, updateMcpPolicySettings, useMcpState } from '../../store/mcp';
+import {
+  AI_CLIENT_ORDER,
+  formatAllClientsInstallToast,
+  installAllClientsGlobal,
+  setConnectModalOpen,
+  summarizeClientStatus,
+  updateMcpConfig,
+  updateMcpPolicySettings,
+  useMcpState
+} from '../../store/mcp';
 import type { McpToolAllowRule } from '../../../shared/types';
 
 const SHORTCUTS: Array<[string, string]> = [
@@ -18,7 +28,7 @@ const SHORTCUTS: Array<[string, string]> = [
 ];
 
 export const SettingsView: React.FC = () => {
-  const { settings, saveSettings, selectDirectory, scanProjects, isScanning, projects, toast, navigate } = useProjectHub();
+  const { settings, saveSettings, selectDirectory, scanProjects, isScanning, projects, toast, navigate, resolvedTheme } = useProjectHub();
   const startup = useStartup();
   const mcp = useMcpState();
   const [depth, setDepth] = useState(settings?.maxScanDepth ?? 4);
@@ -27,6 +37,7 @@ export const SettingsView: React.FC = () => {
   const [ruleTool, setRuleTool] = useState('manage_app:launch');
   const [rulePackage, setRulePackage] = useState('');
   const [savedFlash, setSavedFlash] = useState(false);
+  const [syncingClients, setSyncingClients] = useState(false);
 
   useEffect(() => {
     if (settings) {
@@ -45,6 +56,20 @@ export const SettingsView: React.FC = () => {
   const save = async (partial: Parameters<typeof saveSettings>[0]) => {
     await saveSettings(partial, { silent: true });
     flashSaved();
+  };
+  const syncGlobalClients = async (flashOnSuccess = false) => {
+    if (syncingClients) return;
+    setSyncingClients(true);
+    try {
+      const res = await installAllClientsGlobal({ transport: 'stdio', mode: 'sync' });
+      const msg = formatAllClientsInstallToast(res);
+      toast(msg.text, msg.type);
+      if (flashOnSuccess && res.errorCount === 0) flashSaved();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not sync global AI configs', 'error');
+    } finally {
+      setSyncingClients(false);
+    }
   };
 
   const others = settings.rootDirectories.filter(d => d !== settings.activeRootDirectory);
@@ -202,7 +227,7 @@ export const SettingsView: React.FC = () => {
             <div>
               <div className="form-row__label">Embedded MCP server</div>
               <div className="form-row__desc">
-                Allow AI tools (Google Antigravity, Claude Code, Cursor, VS Code Copilot) to inspect and control mirrored Android devices and Neemo workspaces.
+                Allow AI tools (Google Antigravity, Claude Code, Cursor, Grok Build, VS Code Copilot) to inspect and control mirrored Android devices and Neemo workspaces.
               </div>
             </div>
             <div style={{ paddingTop: 4 }}>
@@ -214,6 +239,48 @@ export const SettingsView: React.FC = () => {
                 }}
                 label={mcp.status?.running ? `Listening :${mcp.status.port}` : settings.mcpEnabled !== false ? 'Starting' : 'Off'}
               />
+            </div>
+          </div>
+
+          <div className="form-row">
+            <div>
+              <div className="form-row__label">Auto-connect AI editors globally</div>
+              <div className="form-row__desc">
+                Automatically keep user-global MCP configs and Neemo instructions synced for Antigravity, Claude Code, Cursor, Grok Build, and VS Code so projects never need local scripts or <code>.mcp.json</code>.
+              </div>
+            </div>
+            <div className="col" style={{ gap: 10 }}>
+              <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+                <Switch
+                  checked={settings.mcpAutoConfigureClients !== false}
+                  onChange={v => {
+                    void save({ mcpAutoConfigureClients: v });
+                    if (v) void syncGlobalClients(false);
+                  }}
+                  label={settings.mcpAutoConfigureClients !== false ? 'On' : 'Off'}
+                />
+                {mcp.clientsStatus.length > 0 && (() => {
+                  const readyCount = AI_CLIENT_ORDER.filter(
+                    c => summarizeClientStatus(mcp.clientsStatus.find(s => s.clientId === c.id)).kind === 'ready'
+                  ).length;
+                  return (
+                    <Badge tone={readyCount === AI_CLIENT_ORDER.length ? 'success' : 'neutral'}>
+                      {readyCount}/{AI_CLIENT_ORDER.length} ready
+                    </Badge>
+                  );
+                })()}
+              </div>
+              <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon={<RefreshCw size={13} />}
+                  loading={syncingClients}
+                  onClick={() => void syncGlobalClients(true)}
+                >
+                  Sync Global AI Configs
+                </Button>
+              </div>
             </div>
           </div>
 
@@ -246,8 +313,10 @@ export const SettingsView: React.FC = () => {
                       toast('MCP port must be 1024–65535', 'error');
                       return;
                     }
-                    void updateMcpConfig({ enabled: true, port: p, bearerToken: mcpToken.trim() }).then(s => {
-                      if (s.running) toast(`MCP listening on ${s.url}`, 'success');
+                    // No `enabled` here: changing the port or token must not switch a stopped server back on.
+                    void updateMcpConfig({ port: p, bearerToken: mcpToken.trim() }).then(s => {
+                      if (!s.enabled) toast('Saved. The MCP server is off.', 'success');
+                      else if (s.running) toast(`MCP listening on ${s.url}`, 'success');
                       else toast(s.error || 'Could not bind MCP port', 'error');
                     });
                   }}
@@ -391,6 +460,45 @@ export const SettingsView: React.FC = () => {
                   { value: 'light', label: 'Light', icon: <Sun size={13} /> },
                   { value: 'system', label: 'System', icon: <Monitor size={13} /> }
                 ]}
+              />
+            </div>
+          </div>
+          <div className="form-row">
+            <div>
+              <div className="form-row__label">Accent colour</div>
+              <div className="form-row__desc">Buttons, highlights and the glow behind the window take the gradient; links and borders its first colour. Each has its own shades for dark and light.</div>
+            </div>
+            <div className="accent-picker" role="radiogroup" aria-label="Accent colour">
+              {ACCENTS.map(a => {
+                const selected = (settings.accent || DEFAULT_ACCENT) === a.id;
+                return (
+                  <button
+                    key={a.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    aria-label={a.label}
+                    title={a.label}
+                    className="accent-swatch"
+                    style={{ '--swatch': accentGradient(a, resolvedTheme === 'light' ? 'light' : 'dark'), '--swatch-solid': a[resolvedTheme === 'light' ? 'light' : 'dark'][0] } as React.CSSProperties}
+                    onClick={() => save({ accent: a.id })}
+                  >
+                    {selected && <Check size={14} strokeWidth={3} />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="form-row">
+            <div>
+              <div className="form-row__label">Reduce transparency</div>
+              <div className="form-row__desc">Solid panels instead of glass. Easier to read, and a little lighter on the GPU.</div>
+            </div>
+            <div style={{ paddingTop: 4 }}>
+              <Switch
+                checked={!!settings.reduceTransparency}
+                onChange={v => save({ reduceTransparency: v })}
+                label={settings.reduceTransparency ? 'On' : 'Off'}
               />
             </div>
           </div>

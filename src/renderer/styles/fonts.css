@@ -1,29 +1,59 @@
-/* Bundled locally: no network request, no font-swap flash on startup. */
+/* Bundled locally: no network request, no font-swap flash on startup.
+   Google Sans Flex = UI text, Urbanist = display (titles, big numbers), Open Sans = fallback.
+   All SIL OFL 1.1 (licence texts beside the files). */
 @font-face {
-  font-family: 'DM Sans';
-  src: url('../assets/fonts/DMSans-Regular.ttf') format('truetype');
+  font-family: 'Google Sans Flex';
+  src: url('../assets/fonts/GoogleSansFlex-Regular.ttf') format('truetype');
   font-weight: 400;
   font-style: normal;
   font-display: block;
 }
 @font-face {
-  font-family: 'DM Sans';
-  src: url('../assets/fonts/DMSans-Medium.ttf') format('truetype');
+  font-family: 'Google Sans Flex';
+  src: url('../assets/fonts/GoogleSansFlex-Medium.ttf') format('truetype');
   font-weight: 500;
   font-style: normal;
   font-display: block;
 }
 @font-face {
-  font-family: 'DM Sans';
-  src: url('../assets/fonts/DMSans-Bold.ttf') format('truetype');
-  font-weight: 600 800;
+  font-family: 'Google Sans Flex';
+  src: url('../assets/fonts/GoogleSansFlex-SemiBold.ttf') format('truetype');
+  font-weight: 600;
   font-style: normal;
   font-display: block;
 }
+@font-face {
+  font-family: 'Google Sans Flex';
+  src: url('../assets/fonts/GoogleSansFlex-Bold.ttf') format('truetype');
+  font-weight: 700 900;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Urbanist';
+  src: url('../assets/fonts/Urbanist-Variable.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Open Sans';
+  src: url('../assets/fonts/OpenSans-Regular.ttf') format('truetype');
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Open Sans';
+  src: url('../assets/fonts/OpenSans-SemiBold.ttf') format('truetype');
+  font-weight: 600 900;
+  font-style: normal;
+  font-display: swap;
+}
 
 :root {
-  --font-sans: 'DM Sans', 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --font-display: 'DM Sans', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  --font-sans: 'Google Sans Flex', 'Open Sans', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Urbanist', 'Google Sans Flex', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
   --font-mono: 'Cascadia Mono', 'Cascadia Code', 'JetBrains Mono', Consolas, 'Courier New', monospace;
 
   --text-2xs: 0.6875rem; /* 11px */

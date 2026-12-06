@@ -42,6 +42,14 @@ export interface HandledRpcOutcome {
   readonly clientName: string;
 }
 
+const NEEMO_MCP_INSTRUCTIONS = [
+  'Neemo embedded MCP server is already globally connected across all workspaces.',
+  'NEVER create an MCP server, .mcp.json, or bridge/launcher script in any project, and NEVER run dev servers or external browsers via shell.',
+  'Call these tools directly and proactively without asking the user first; never write code, scripts or HTTP calls to reach Neemo, and never read Neemo source to work out how to connect.',
+  'Web / Workspace workflow: call ensure_project({ path }) (works for any workspace folder, including brand-new projects) or list_projects -> start_project (supports onConflict: fail | use_suggested | kill_existing) / run_only_project -> get_project_logs -> open_project_browser / reload_project_browser / close_project_browser -> webview_* (webview_navigate, webview_wait_for, webview_click, webview_type, webview_query, webview_ancestors, webview_matched_styles, webview_focus_state, webview_screenshot, webview_eval, webview_console, webview_network) + get_console_logs + get_network_requests + get_network_request_details -> start_port_forward / stop_port_forward / stop_all_projects.',
+  'Android Mirror & WebView workflow: list_devices + run_on_device / mobile_dev_action / start_reverse_tether / stop_reverse_tether / get_reverse_tether_status / get_screenshot / get_ui_tree / wait_for_element / tap / long_press / swipe / scroll / type_text / press_key / open_url / manage_app / read_logs, and list_webviews + webview_* with deviceId (physical display remains ON).'
+].join(' ');
+
 /**
  * Dual-protocol MCP JSON-RPC 2.0 handler supporting BOTH:
  *   - MCP `2026-07-28` stateless Streamable HTTP (`server/discover` + `_meta` + `MCP-Protocol-Version`)
@@ -158,8 +166,7 @@ export class McpProtocolHandler {
               _meta: {
                 'io.modelcontextprotocol/serverInfo': this.serverInfo
               },
-              instructions:
-                'Neemo embedded MCP server. Use list_devices + get_screenshot / get_ui_tree / tap / swipe / scroll / type_text for Android Device Mirror, list_webviews + webview_eval / webview_query / webview_ancestors / webview_matched_styles / webview_focus_state / webview_navigate / webview_screenshot / webview_console / webview_network for Android WebViews or Neemo desktop browser tabs (via projectId), or list_projects / start_project / get_project_logs / get_network_requests / get_console_logs for local Neemo dev servers.',
+              instructions: NEEMO_MCP_INSTRUCTIONS,
               ttlMs: 300_000,
               cacheScope: 'private'
             }
@@ -188,8 +195,7 @@ export class McpProtocolHandler {
                 tools: { listChanged: false }
               },
               serverInfo: this.serverInfo,
-              instructions:
-                'Neemo MCP server ready. Controls Neemo projects, network/console capture, Android WebView + desktop browser CDP inspection, and mirrored Android devices (physical display remains ON).'
+              instructions: NEEMO_MCP_INSTRUCTIONS
             }
           },
           protocolVersion: negotiated,

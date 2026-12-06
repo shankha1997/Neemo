@@ -1,7 +1,7 @@
 import type { McpToolAllowRule } from './types';
 
 // Pure domain types, errors, and invariants for Device Mirror & MCP agent control.
-// Ported and adapted from D:\Device Mirror (@mirror/core-domain).
+// Ported and adapted from the standalone Device Mirror project (@mirror/core-domain).
 
 export type VideoCodec = 'h265' | 'av1' | 'h264';
 export type AudioCodec = 'opus' | 'aac' | 'raw';
@@ -378,7 +378,11 @@ export interface AgentPolicyState {
   readonly recordedStepsCount: number;
 }
 
-export type SupportedIdeClient = 'antigravity' | 'claude-code' | 'cursor' | 'vscode';
+export type SupportedIdeClient = 'antigravity' | 'claude-code' | 'cursor' | 'grok-build' | 'vscode';
+
+export type GlobalClientMcpStatus = 'configured' | 'stale' | 'missing' | 'error';
+export type GlobalClientInstructionsStatus = 'installed' | 'stale' | 'missing';
+export type GlobalClientInstallStatus = 'installed' | 'updated' | 'already_present' | 'error';
 
 export interface IdeClientConfigSpec {
   readonly id: SupportedIdeClient;
@@ -388,21 +392,68 @@ export interface IdeClientConfigSpec {
   readonly unixGlobalPath?: string;
   readonly workspacePath?: string;
   readonly legacyWorkspacePath?: string;
+  readonly instructionsPath?: string;
+  readonly supportsGlobalInstall?: boolean;
   readonly httpConfigJson: string;
   readonly stdioConfigJson: string;
+  readonly tomlConfig?: string;
   readonly legacyHttpConfigJson?: string;
   readonly legacyStdioConfigJson?: string;
   readonly cliCommand?: string;
+  readonly cliCommandStdio?: string;
   readonly notes: string;
 }
 
 export interface CursorGlobalInstallResult {
   readonly success: boolean;
-  readonly status: 'installed' | 'already_present' | 'error';
+  readonly status: 'installed' | 'updated' | 'already_present' | 'error';
   readonly path: string;
   readonly changed: boolean;
   readonly message?: string;
   readonly error?: string;
+}
+
+export interface GlobalClientInstallResult {
+  readonly clientId: SupportedIdeClient;
+  readonly displayName: string;
+  readonly success: boolean;
+  readonly status: GlobalClientInstallStatus;
+  readonly mcpConfigPath: string;
+  readonly mcpChanged: boolean;
+  readonly mcpStatus: GlobalClientMcpStatus;
+  readonly instructionsPath: string;
+  readonly instructionsStatus: GlobalClientInstructionsStatus;
+  readonly instructionsChanged: boolean;
+  /** Neemo's tools pre-approved in the client's permission file (Claude Code, Cursor CLI); 'unsupported' elsewhere. */
+  readonly toolPermissionStatus?: GlobalClientToolPermissionStatus;
+  readonly toolPermissionPath?: string;
+  readonly changed: boolean;
+  readonly message?: string;
+  readonly error?: string;
+}
+
+export type GlobalClientToolPermissionStatus = 'added' | 'present' | 'missing' | 'denied_by_user' | 'unsupported' | 'skipped' | 'error';
+
+export interface GlobalClientDetectionStatus {
+  readonly clientId: SupportedIdeClient;
+  readonly displayName: string;
+  readonly detected: boolean;
+  readonly mcpConfigPath: string;
+  readonly mcpStatus: GlobalClientMcpStatus;
+  readonly toolPermissionStatus?: GlobalClientToolPermissionStatus;
+  readonly instructionsPath: string;
+  readonly instructionsStatus: GlobalClientInstructionsStatus;
+  readonly details?: string;
+}
+
+export interface GlobalAllClientsInstallResult {
+  readonly success: boolean;
+  readonly results: readonly GlobalClientInstallResult[];
+  readonly installedCount: number;
+  readonly updatedCount: number;
+  readonly alreadyPresentCount: number;
+  readonly errorCount: number;
+  readonly clientsStatus: readonly GlobalClientDetectionStatus[];
 }
 
 export interface McpServerStatus {
@@ -416,6 +467,7 @@ export interface McpServerStatus {
   readonly toolCount: number;
   readonly policy: AgentPolicyState;
   readonly configs: readonly IdeClientConfigSpec[];
+  readonly clientsStatus?: readonly GlobalClientDetectionStatus[];
 }
 
 export interface LiveSnapshotRequest {

@@ -4,6 +4,7 @@ import {
   CircleCheck,
   CircleX,
   ExternalLink,
+  Info,
   KeyRound,
   Link2,
   LoaderCircle,
@@ -20,12 +21,23 @@ import {
   Usb,
   Wifi
 } from 'lucide-react';
-import { DeviceActionResult, DiscoveredDevice, EmulatorInfo, MobileDevice, ProjectMetadata, QrPairingStatus } from '../../../shared/types';
+import { REVERSE_TETHER_LIMITS } from '../../../shared/constants';
+import {
+  DeviceActionResult,
+  DiscoveredDevice,
+  EmulatorInfo,
+  MobileDevice,
+  ProjectMetadata,
+  QrPairingStatus,
+  ReverseTetherDeviceSession,
+  ReverseTetherStatus
+} from '../../../shared/types';
 import { useHubActions } from '../../context/ProjectHubContext';
-import { dismissDeviceRun, refreshDevices, useDeviceRun, useDevices } from '../../store/devices';
+import { dismissDeviceRun, refreshDevices, runProjectOnDevice, useDeviceRun, useDevices } from '../../store/devices';
 import { isDeviceMirroring, selectMirrorDevice, startMirroring, stopMirroring, useMirrorState } from '../../store/mirror';
-import { projectPort } from '../../lib/format';
-import { Badge, Button, EmptyState, IconButton, Segmented } from '../ui';
+import { startReverseTether, stopReverseTether, useReverseTetherStatus } from '../../store/reverse-tether';
+import { formatBytes, projectPort } from '../../lib/format';
+import { Badge, Button, EmptyState, IconButton, Segmented, Switch } from '../ui';
 import { DeviceMirrorPanel } from './mirror/DeviceMirrorPanel';
 import { isLive } from '../projects/projectActions';
 
@@ -34,7 +46,7 @@ const WIRELESS_DOCS_URL = 'https://developer.android.com/tools/adb#connect-to-a-
 
 type ConnectMode = 'qr' | 'code' | 'address';
 
-function stateLabel(state: string): string {
+export function stateLabel(state: string): string {
   switch (state) {
     case 'unauthorized':
       return 'Allow USB debugging on the phone';
@@ -51,10 +63,10 @@ function stateLabel(state: string): string {
   }
 }
 
-const DeviceIcon: React.FC<{ device: MobileDevice }> = ({ device }) =>
+export const DeviceIcon: React.FC<{ device: MobileDevice }> = ({ device }) =>
   device.connection === 'emulator' ? <MonitorSmartphone size={18} /> : <Smartphone size={18} />;
 
-function connectionLabel(d: MobileDevice): React.ReactNode {
+export function connectionLabel(d: MobileDevice): React.ReactNode {
   if (d.connection === 'emulator') return 'Emulator';
   if (d.connection === 'wifi')
     return (
@@ -78,8 +90,13 @@ const DeviceRow = React.memo(function DeviceRow({
   mirrorStarting,
   canRun,
   building,
+  tetherSession,
+  tetherPendingRecovery,
+  tetherBusy,
+  tetherStatus,
   onSelect,
   onToggleMirror,
+  onToggleTether,
   onRun,
   onAction
 }: {
@@ -89,13 +106,29 @@ const DeviceRow = React.memo(function DeviceRow({
   mirrorStarting: boolean;
   canRun: boolean;
   building: boolean;
+  tetherSession?: ReverseTetherDeviceSession;
+  tetherPendingRecovery: boolean;
+  tetherBusy: boolean;
+  tetherStatus: ReverseTetherStatus;
   onSelect: (d: MobileDevice) => void;
   onToggleMirror: (d: MobileDevice) => void;
-  onRun: (d: MobileDevice) => void;
+  onToggleTether: (d: MobileDevice) => void;
+  /** Absent when no project is chosen to run (Devices page) */
+  onRun?: (d: MobileDevice) => void;
   onAction: (kind: 'wifi' | 'disconnect', d: MobileDevice) => Promise<void>;
 }) {
   const [busy, setBusy] = useState<'wifi' | 'disconnect' | null>(null);
   const ready = device.state === 'device';
+  const isUsb = device.connection === 'usb';
+  const tetherDisabled = !isUsb || !ready;
+  const tetherTooltip = !isUsb
+    ? `USB connection required (unavailable on ${device.connection === 'wifi' ? 'Wi-Fi' : 'emulator'})`
+    : !ready
+      ? 'Allow USB debugging on the device first'
+      : tetherSession
+        ? 'Stop sharing PC internet over USB and restore previous phone proxy'
+        : 'Share PC internet over USB via 127.0.0.1 HTTP/HTTPS proxy + adb reverse';
+
   const act = async (kind: 'wifi' | 'disconnect') => {
     setBusy(kind);
     try {
@@ -106,50 +139,88 @@ const DeviceRow = React.memo(function DeviceRow({
   };
   return (
     <div
-      className={`device-row${selected ? ' is-selected' : ''}`}
+      className={`device-row device-row--stack${selected ? ' is-selected' : ''}`}
       data-testid="device-row"
       onClick={() => onSelect(device)}
     >
-      <span className={`device-row__icon${ready ? ' is-ready' : ''}`}>
-        <DeviceIcon device={device} />
-      </span>
-      <div className="device-row__main">
-        <div className="device-row__name truncate">{device.name}</div>
-        <div className="device-row__meta">
-          {device.androidVersion && <span>Android {device.androidVersion}</span>}
-          <span>{connectionLabel(device)}</span>
-          <span className="mono truncate" title={device.serial}>
-            {device.serial}
-          </span>
+      <div className="device-row__top">
+        <span className={`device-row__icon${ready ? ' is-ready' : ''}`}>
+          <DeviceIcon device={device} />
+        </span>
+        <div className="device-row__main">
+          <div className="device-row__name truncate">{device.name}</div>
+          <div className="device-row__meta">
+            {device.androidVersion && <span>Android {device.androidVersion}</span>}
+            <span>{connectionLabel(device)}</span>
+            <span className="mono truncate" title={device.serial}>
+              {device.serial}
+            </span>
+          </div>
+        </div>
+        {!ready && <Badge tone={device.state === 'unauthorized' ? 'warning' : 'neutral'}>{stateLabel(device.state)}</Badge>}
+        <div className="device-row__actions" onClick={e => e.stopPropagation()}>
+          {isUsb && ready && (
+            <Button size="sm" variant="ghost" icon={<Wifi size={13} />} loading={busy === 'wifi'} onClick={() => act('wifi')} title="Switch this phone to Wi-Fi debugging, then unplug the cable">
+              Use Wi-Fi
+            </Button>
+          )}
+          {device.connection === 'wifi' && (
+            <Button size="sm" variant="ghost" icon={<Unplug size={13} />} loading={busy === 'disconnect'} onClick={() => act('disconnect')}>
+              Disconnect
+            </Button>
+          )}
+          {ready && (
+            <Button
+              size="sm"
+              variant={mirroring ? 'danger' : 'secondary'}
+              icon={mirroring ? <Square size={11} /> : <MonitorPlay size={13} />}
+              loading={mirrorStarting}
+              onClick={() => onToggleMirror(device)}
+              title={mirroring ? 'Stop mirroring this device' : 'Mirror device screen in right pane'}
+            >
+              {mirroring ? 'Stop' : 'Mirror'}
+            </Button>
+          )}
+          {onRun && (
+            <Button size="sm" variant="tonal" icon={<Play size={13} />} disabled={!ready || !canRun} loading={building} onClick={() => onRun(device)}>
+              Run app
+            </Button>
+          )}
         </div>
       </div>
-      {!ready && <Badge tone={device.state === 'unauthorized' ? 'warning' : 'neutral'}>{stateLabel(device.state)}</Badge>}
-      <div className="device-row__actions" onClick={e => e.stopPropagation()}>
-        {device.connection === 'usb' && ready && (
-          <Button size="sm" variant="ghost" icon={<Wifi size={13} />} loading={busy === 'wifi'} onClick={() => act('wifi')} title="Switch this phone to Wi-Fi debugging, then unplug the cable">
-            Use Wi-Fi
-          </Button>
-        )}
-        {device.connection === 'wifi' && (
-          <Button size="sm" variant="ghost" icon={<Unplug size={13} />} loading={busy === 'disconnect'} onClick={() => act('disconnect')}>
-            Disconnect
-          </Button>
-        )}
-        {ready && (
-          <Button
-            size="sm"
-            variant={mirroring ? 'danger' : 'secondary'}
-            icon={mirroring ? <Square size={11} /> : <MonitorPlay size={13} />}
-            loading={mirrorStarting}
-            onClick={() => onToggleMirror(device)}
-            title={mirroring ? 'Stop mirroring this device' : 'Mirror device screen in right pane'}
-          >
-            {mirroring ? 'Stop' : 'Mirror'}
-          </Button>
-        )}
-        <Button size="sm" variant="tonal" icon={<Play size={13} />} disabled={!ready || !canRun} loading={building} onClick={() => onRun(device)}>
-          Run app
-        </Button>
+
+      <div className="device-row__tether" onClick={e => e.stopPropagation()}>
+        <Switch
+          size="sm"
+          checked={Boolean(tetherSession)}
+          disabled={tetherDisabled || tetherBusy}
+          onChange={() => onToggleTether(device)}
+          label="Share PC internet (USB)"
+          title={tetherTooltip}
+        />
+        {tetherBusy && <LoaderCircle size={12} className="spin subtle" />}
+        {tetherSession ? (
+          <div className="device-row__tether-meta" data-testid="reverse-tether-status">
+            <Badge tone="success">Active</Badge>
+            <span className="mono">127.0.0.1:{tetherSession.port}</span>
+            <span className="tnum">
+              {tetherStatus.activeConnections} {tetherStatus.activeConnections === 1 ? 'conn' : 'conns'}
+            </span>
+            {tetherStatus.totalBytes > 0 && <span className="tnum">{formatBytes(tetherStatus.totalBytes)}</span>}
+          </div>
+        ) : tetherPendingRecovery ? (
+          <Badge tone="warning" title="Disconnected mid-session; previous proxy will be restored automatically on reconnect">
+            Restoring proxy on reconnect
+          </Badge>
+        ) : !isUsb ? (
+          <span className="subtle" style={{ fontSize: 'var(--text-xs)' }}>
+            USB only ({device.connection === 'wifi' ? 'Wi-Fi' : 'Emulator'})
+          </span>
+        ) : !ready ? (
+          <span className="subtle" style={{ fontSize: 'var(--text-xs)' }}>
+            Allow USB debugging first
+          </span>
+        ) : null}
       </div>
     </div>
   );
@@ -396,22 +467,34 @@ const AddressConnect: React.FC<{ discovered: DiscoveredDevice[]; onResult: (r: D
 
 // ------------------------------------------------------------------ tab
 
-export const DevicesTab = React.memo(function DevicesTab({ project }: { project: ProjectMetadata }) {
+export const DevicesTab = React.memo(function DevicesTab({ project }: { project?: ProjectMetadata }) {
   const { startProject, toast, openProject, openExternal } = useHubActions();
   const snap = useDevices();
   const mirror = useMirrorState();
-  const run = useDeviceRun(project.id);
+  const reverseTether = useReverseTetherStatus();
+  const run = useDeviceRun(project?.id ?? '');
   const [mode, setMode] = useState<ConnectMode>('qr');
   const [emulators, setEmulators] = useState<EmulatorInfo[] | null>(null);
   const [launching, setLaunching] = useState<string | null>(null);
   const [preparing, setPreparing] = useState<string | null>(null);
+  const [tetheringSerial, setTetheringSerial] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const lastTetherErrorRef = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (reverseTether.lastError && reverseTether.lastError !== lastTetherErrorRef.current) {
+      lastTetherErrorRef.current = reverseTether.lastError;
+      toast(reverseTether.lastError, 'error');
+    } else if (!reverseTether.lastError) {
+      lastTetherErrorRef.current = undefined;
+    }
+  }, [reverseTether.lastError, toast]);
 
   const tools = snap?.tools;
   const devices = snap?.devices || [];
   const discovered = snap?.discovered || [];
   const building = run?.state === 'running';
-  const needsMetro = project.framework === 'react-native';
+  const needsMetro = project?.framework === 'react-native';
 
   const activeSelectedSerial =
     mirror.selectedDeviceId && devices.some(d => d.serial === mirror.selectedDeviceId)
@@ -438,6 +521,41 @@ export const DevicesTab = React.memo(function DevicesTab({ project }: { project:
     [mirror, toast]
   );
 
+  const onToggleTether = useCallback(
+    async (d: MobileDevice) => {
+      if (tetheringSerial) return;
+      const isActive = reverseTether.activeDevices.some(s => s.deviceId === d.serial);
+      setTetheringSerial(d.serial);
+      try {
+        if (isActive) {
+          const res = await stopReverseTether(d.serial);
+          if (res.success) {
+            toast(
+              res.pendingCleanup
+                ? res.message || `Disconnected — will restore proxy on reconnect`
+                : `Stopped sharing PC internet with ${d.name} (proxy restored to ${res.restoredProxy ?? ':0'})`,
+              'info'
+            );
+          } else {
+            toast(res.error || 'Could not stop USB internet sharing', 'error');
+          }
+        } else {
+          const res = await startReverseTether(d.serial);
+          if (res.success) {
+            toast(`Sharing PC internet with ${d.name} on 127.0.0.1:${res.port}`, 'success');
+          } else {
+            toast(res.error || 'Could not start USB internet sharing', 'error');
+          }
+        }
+      } catch (err) {
+        toast(err instanceof Error ? err.message : 'USB internet sharing failed', 'error');
+      } finally {
+        setTetheringSerial(curr => (curr === d.serial ? null : curr));
+      }
+    },
+    [reverseTether.activeDevices, tetheringSerial, toast]
+  );
+
   useEffect(() => {
     if (!tools?.emulatorPath) return;
     window.projectHubAPI
@@ -462,20 +580,15 @@ export const DevicesTab = React.memo(function DevicesTab({ project }: { project:
 
   const onRun = useCallback(
     async (device: MobileDevice) => {
+      if (!project) return;
       setPreparing(device.serial);
       try {
-        // React Native loads its JavaScript from Metro: start it first.
-        if (needsMetro && !isLive(project.status)) {
-          const started = await startProject(project.id);
-          if (!started.success) return;
-        }
-        const res = await window.projectHubAPI.runOnDevice(project.id, device.serial);
-        if (!res.success) toast(res.error || 'Could not run on the device', 'error');
+        await runProjectOnDevice(project, device.serial, startProject, toast);
       } finally {
         setPreparing(null);
       }
     },
-    [needsMetro, project.id, project.status, startProject, toast]
+    [project, startProject, toast]
   );
 
   const onAction = useCallback(
@@ -519,7 +632,7 @@ export const DevicesTab = React.memo(function DevicesTab({ project }: { project:
           </div>
         )}
 
-        {run && (
+        {run && project && (
           <div className={`run-banner run-banner--${run.state}`} data-testid="device-run">
             {run.state === 'running' ? (
               <LoaderCircle size={16} className="spin" />
@@ -542,7 +655,7 @@ export const DevicesTab = React.memo(function DevicesTab({ project }: { project:
                 {run.error || run.command}
               </span>
             </div>
-            <Button size="sm" variant="ghost" icon={<ScrollText size={13} />} onClick={() => openProject(project.id, 'terminal')}>
+            <Button size="sm" variant="ghost" icon={<ScrollText size={13} />} onClick={() => openProject(project.id, 'logs')}>
               View output
             </Button>
             {run.state === 'running' ? (
@@ -562,7 +675,11 @@ export const DevicesTab = React.memo(function DevicesTab({ project }: { project:
             <span className="card__title">Connected devices</span>
             {devices.length > 0 && <Badge tone="info">{devices.length}</Badge>}
             <span className="card__subtitle">
-              {needsMetro ? `Run app builds the debug app, installs it and connects it to Metro on port ${projectPort(project)}.` : 'Run app builds, installs and launches the app.'}
+              {!project
+                ? 'Choose a project above to run it on a device.'
+                : needsMetro
+                  ? `Run app builds the debug app, installs it and connects it to Metro on port ${projectPort(project)}.`
+                  : 'Run app builds, installs and launches the app.'}
             </span>
             <span className="spacer" />
             <IconButton label="Refresh devices" size="sm" onClick={refresh}>
@@ -591,15 +708,28 @@ export const DevicesTab = React.memo(function DevicesTab({ project }: { project:
                     mirrorStarting={mirror.startingDeviceId === d.serial}
                     canRun={!building && !preparing}
                     building={(building && run?.serial === d.serial) || preparing === d.serial}
+                    tetherSession={reverseTether.activeDevices.find(s => s.deviceId === d.serial)}
+                    tetherPendingRecovery={reverseTether.pendingRecovery.some(p => p.deviceId === d.serial)}
+                    tetherBusy={tetheringSerial === d.serial}
+                    tetherStatus={reverseTether}
                     onSelect={onSelectDevice}
                     onToggleMirror={onToggleMirror}
-                    onRun={onRun}
+                    onToggleTether={onToggleTether}
+                    onRun={project ? onRun : undefined}
                     onAction={onAction}
                   />
                 ))}
               </div>
             )}
           </div>
+          {tools?.available !== false && (
+            <div className="card__footer device-tether-limits" data-testid="reverse-tether-limits">
+              <Info size={13} className="subtle" style={{ flex: 'none', marginTop: 2 }} />
+              <div className="device-tether-limits__text">
+                <strong>USB internet sharing limits:</strong> {REVERSE_TETHER_LIMITS.join(' ')}
+              </div>
+            </div>
+          )}
         </section>
 
         {tools?.available !== false && (

@@ -363,10 +363,12 @@ export const Dialog: React.FC<{
   icon?: React.ReactNode;
   tone?: 'default' | 'warning' | 'danger';
   wide?: boolean;
+  /** A full-height panel on the right instead of a centred dialog */
+  side?: boolean;
   footer?: React.ReactNode;
   children?: React.ReactNode;
   dismissible?: boolean;
-}> = ({ open, onClose, title, description, icon, tone = 'default', wide, footer, children, dismissible = true }) => {
+}> = ({ open, onClose, title, description, icon, tone = 'default', wide, side, footer, children, dismissible = true }) => {
   useEffect(() => {
     if (!open || !dismissible) return;
     const onKey = (e: KeyboardEvent) => {
@@ -382,12 +384,12 @@ export const Dialog: React.FC<{
   if (!open) return null;
   return createPortal(
     <div
-      className="dialog-backdrop"
+      className={`dialog-backdrop${side ? ' dialog-backdrop--side' : ''}`}
       onMouseDown={e => {
         if (dismissible && e.target === e.currentTarget) onClose();
       }}
     >
-      <div className={`dialog${wide ? ' dialog--wide' : ''}`} role="dialog" aria-modal="true">
+      <div className={`dialog${wide ? ' dialog--wide' : ''}${side ? ' dialog--side' : ''}`} role="dialog" aria-modal="true">
         <div className="dialog__header">
           {icon && <div className={`dialog__icon${tone !== 'default' ? ` dialog__icon--${tone}` : ''}`}>{icon}</div>}
           <div className="grow">

@@ -20,7 +20,17 @@ import {
   type UiSelector,
   type UiTreeSnapshot
 } from '../../../shared/mirror-types';
-import type { ConsoleLevel, MobileDevAction, NetworkEntryDetails, NetworkRequestEntry, StartProjectResult } from '../../../shared/types';
+import type {
+  ConsoleLevel,
+  MobileDevAction,
+  NetworkEntryDetails,
+  NetworkRequestEntry,
+  ReverseTetherStartResult,
+  ReverseTetherStatus,
+  ReverseTetherStopResult,
+  StartProjectResult
+} from '../../../shared/types';
+import { REVERSE_TETHER_LIMITS } from '../../../shared/constants';
 import { AgentSafetyPolicyEngine } from '../mirror/agent-safety-policy';
 import { redactTunnelSecrets } from '../tunnel-cli';
 import type { McpInvocationContext } from './mcp-protocol-handler';
@@ -72,11 +82,23 @@ export interface McpToolHost {
     readonly openUrl: (deviceId: string, url: string) => Promise<void>;
     readonly manageApp: (deviceId: string, action: AppManageAction, target?: string) => Promise<string | readonly string[]>;
   };
+  readonly reverseTether?: {
+    readonly start: (deviceId: string, port?: number) => Promise<ReverseTetherStartResult>;
+    readonly stop: (deviceId: string) => Promise<ReverseTetherStopResult>;
+    readonly getStatus: (deviceId?: string) => Promise<ReverseTetherStatus>;
+  };
   readonly workspace?: {
     readonly listProjects: () => Promise<readonly Record<string, unknown>[]>;
     readonly getProject: (projectId: string) => Promise<Record<string, unknown> | null>;
-    readonly startProject: (projectId: string, port?: number) => Promise<StartProjectResult>;
+    readonly ensureProject?: (targetPath: string, rescan?: boolean) => Promise<Record<string, unknown>>;
+    readonly scanProjects?: (rootPath?: string) => Promise<Record<string, unknown>>;
+    readonly startProject: (
+      projectId: string,
+      port?: number,
+      options?: { readonly onConflict?: 'fail' | 'use_suggested' | 'kill_existing' }
+    ) => Promise<StartProjectResult>;
     readonly stopProject: (projectId: string) => Promise<{ readonly success: boolean; readonly error?: string }>;
+    readonly stopAllProjects?: () => Promise<Record<string, unknown>>;
     readonly restartProject: (projectId: string) => Promise<unknown>;
     readonly getLogs: (projectId?: string, limit?: number) => Promise<readonly unknown[]>;
     readonly getNetworkRequests: (projectId: string, limit?: number) => Promise<readonly unknown[]>;
@@ -84,6 +106,8 @@ export interface McpToolHost {
     readonly getConsoleLogs: (projectId: string, limit?: number) => Promise<readonly unknown[]>;
     readonly isSensitiveDataAllowed?: (projectId: string) => boolean;
     readonly openBrowser: (projectId: string, url?: string) => Promise<Record<string, unknown>>;
+    readonly closeBrowser?: (projectId: string) => Promise<Record<string, unknown>>;
+    readonly reloadBrowser?: (projectId: string, hard?: boolean) => Promise<Record<string, unknown>>;
     readonly listPortForwards: () => Promise<readonly unknown[]>;
     readonly startPortForward: (projectId: string, mode: 'localhost' | 'lan' | 'public') => Promise<unknown>;
     readonly stopPortForward: (projectId: string) => Promise<boolean>;
@@ -98,6 +122,24 @@ export interface McpToolHost {
     readonly listWebViews: (deviceId: string) => Promise<ListWebViewsResult>;
     readonly eval: (
       args: TargetSelectorInput & { readonly expression: string; readonly awaitPromise?: boolean; readonly timeoutMs?: number }
+    ) => Promise<Record<string, unknown>>;
+    readonly click?: (args: TargetSelectorInput & { readonly selector: string }) => Promise<Record<string, unknown>>;
+    readonly type?: (
+      args: TargetSelectorInput & {
+        readonly selector: string;
+        readonly text: string;
+        readonly clear?: boolean;
+        readonly submit?: boolean;
+      }
+    ) => Promise<Record<string, unknown>>;
+    readonly waitFor?: (
+      args: TargetSelectorInput & {
+        readonly selector: string;
+        readonly timeoutMs?: number;
+        readonly visible?: boolean;
+        readonly pollIntervalMs?: number;
+        readonly assertActive?: () => void;
+      }
     ) => Promise<Record<string, unknown>>;
     readonly query: (
       args: TargetSelectorInput & { readonly selector: string; readonly properties?: readonly string[]; readonly limit?: number }
@@ -957,6 +999,8 @@ export class McpToolRegistry {
       }
     });
 
+    this.registerReverseTetherTools();
+
     // --------------------------------------------------------- Neemo Workspace Tools
 
     if (this.host.workspace) {
@@ -990,24 +1034,93 @@ export class McpToolRegistry {
       });
 
       this.register({
+        name: 'ensure_project',
+        description:
+          'Find or register any workspace/project folder in Neemo (including newly created projects not yet scanned). Scans the path if missing or rescan=true, merges into Neemo without dropping existing projects, syncs live processes, and returns { count, created, projects }.',
+        inputSchema: {
+          type: 'object',
+          required: ['path'],
+          additionalProperties: false,
+          properties: {
+            path: { type: 'string', minLength: 1, description: 'Workspace or project directory path' },
+            rescan: { type: 'boolean', default: false, description: 'Rescan the directory even if a matching project already exists' }
+          }
+        },
+        execute: async (args, ctx) => {
+          const targetPath = String(args['path']);
+          const rescan = typeof args['rescan'] === 'boolean' ? args['rescan'] : false;
+          const trackedArgs = { path: targetPath, ...(rescan ? { rescan } : {}) };
+          const res = await this.runTracked(ctx, 'ensure_project', undefined, trackedArgs, async () => {
+            this.host.safetyPolicy.assertNotPaused('ensure_project');
+            if (!ws.ensureProject) {
+              throw new ProtocolError('ensure_project is not configured on this Neemo MCP host.');
+            }
+            this.host.safetyPolicy.recordStep('ensure_project', trackedArgs);
+            return await ws.ensureProject(targetPath, rescan);
+          });
+          return jsonTextResult(res, res);
+        }
+      });
+
+      this.register({
+        name: 'scan_projects',
+        description:
+          'Rescan the active workspace root (or an explicit rootPath) to discover projects, sync live processes, update Neemo state, and return { count, projects }.',
+        inputSchema: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            rootPath: { type: 'string', minLength: 1, description: 'Optional workspace root directory to scan' }
+          }
+        },
+        execute: async (args, ctx) => {
+          const rootPath = typeof args['rootPath'] === 'string' && args['rootPath'].trim() ? args['rootPath'].trim() : undefined;
+          const trackedArgs = rootPath ? { rootPath } : {};
+          const res = await this.runTracked(ctx, 'scan_projects', undefined, trackedArgs, async () => {
+            this.host.safetyPolicy.assertNotPaused('scan_projects');
+            if (!ws.scanProjects) {
+              throw new ProtocolError('scan_projects is not configured on this Neemo MCP host.');
+            }
+            this.host.safetyPolicy.recordStep('scan_projects', trackedArgs);
+            return await ws.scanProjects(rootPath);
+          });
+          return jsonTextResult(res, res);
+        }
+      });
+
+      this.register({
         name: 'start_project',
-        description: 'Start a Neemo project dev server on its designated (or override) port.',
+        description:
+          'Start a Neemo project dev server on its designated (or override) port. Supports onConflict ("fail", "use_suggested", or "kill_existing") to resolve busy ports directly.',
         inputSchema: {
           type: 'object',
           required: ['projectId'],
           additionalProperties: false,
           properties: {
             projectId: { type: 'string', minLength: 1 },
-            port: { type: 'integer', minimum: 1, maximum: 65535 }
+            port: { type: 'integer', minimum: 1, maximum: 65535 },
+            onConflict: {
+              type: 'string',
+              enum: ['fail', 'use_suggested', 'kill_existing'],
+              default: 'fail',
+              description:
+                'How to handle port conflicts: fail (return conflict + suggestedPort), use_suggested (start on a free suggested port), or kill_existing (stop the process using the port and start).'
+            }
           }
         },
         execute: async (args, ctx) => {
           const projectId = String(args['projectId']);
           const port = typeof args['port'] === 'number' ? args['port'] : undefined;
-          const res = await this.runTracked(ctx, 'start_project', undefined, { projectId, ...(port ? { port } : {}) }, () => {
+          const onConflict = (args['onConflict'] as 'fail' | 'use_suggested' | 'kill_existing' | undefined) ?? 'fail';
+          const trackedArgs = {
+            projectId,
+            ...(port !== undefined ? { port } : {}),
+            ...(onConflict !== 'fail' ? { onConflict } : {})
+          };
+          const res = await this.runTracked(ctx, 'start_project', undefined, trackedArgs, () => {
             this.host.safetyPolicy.assertNotPaused('start_project');
-            this.host.safetyPolicy.recordStep('start_project', { projectId, ...(port ? { port } : {}) });
-            return ws.startProject(projectId, port);
+            this.host.safetyPolicy.recordStep('start_project', trackedArgs);
+            return onConflict !== 'fail' ? ws.startProject(projectId, port, { onConflict }) : ws.startProject(projectId, port);
           });
           return jsonTextResult(res, res as unknown as Record<string, unknown>);
         }
@@ -1030,6 +1143,23 @@ export class McpToolRegistry {
             return ws.stopProject(projectId);
           });
           return jsonTextResult(res, res as Record<string, unknown>);
+        }
+      });
+
+      this.register({
+        name: 'stop_all_projects',
+        description: 'Cleanly stop all running Neemo project dev servers, close their project browsers, and stop all active port forwards.',
+        inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+        execute: async (_args, ctx) => {
+          const res = await this.runTracked(ctx, 'stop_all_projects', undefined, {}, async () => {
+            this.host.safetyPolicy.assertNotPaused('stop_all_projects');
+            this.host.safetyPolicy.recordStep('stop_all_projects', {});
+            if (ws.stopAllProjects) {
+              return await ws.stopAllProjects();
+            }
+            return await this.stopAllProjectsFallback(ws);
+          });
+          return jsonTextResult(res, res);
         }
       });
 
@@ -1195,6 +1325,59 @@ export class McpToolRegistry {
           const res = await this.runTracked(ctx, 'open_project_browser', undefined, { projectId, ...(url ? { url } : {}) }, () =>
             ws.openBrowser(projectId, url)
           );
+          return jsonTextResult(res, res);
+        }
+      });
+
+      this.register({
+        name: 'close_project_browser',
+        description: 'Close Neemo’s instrumented Chromium browser for a projectId.',
+        inputSchema: {
+          type: 'object',
+          required: ['projectId'],
+          additionalProperties: false,
+          properties: {
+            projectId: { type: 'string', minLength: 1 }
+          }
+        },
+        execute: async (args, ctx) => {
+          const projectId = String(args['projectId']);
+          const res = await this.runTracked(ctx, 'close_project_browser', undefined, { projectId }, async () => {
+            this.host.safetyPolicy.assertNotPaused('close_project_browser');
+            if (!ws.closeBrowser) {
+              throw new ProtocolError('close_project_browser is not configured on this Neemo MCP host.');
+            }
+            this.host.safetyPolicy.recordStep('close_project_browser', { projectId });
+            return await ws.closeBrowser(projectId);
+          });
+          return jsonTextResult(res, res);
+        }
+      });
+
+      this.register({
+        name: 'reload_project_browser',
+        description: 'Reload Neemo’s instrumented Chromium browser for a projectId.',
+        inputSchema: {
+          type: 'object',
+          required: ['projectId'],
+          additionalProperties: false,
+          properties: {
+            projectId: { type: 'string', minLength: 1 },
+            hard: { type: 'boolean', default: false, description: 'Reload bypassing cache when true' }
+          }
+        },
+        execute: async (args, ctx) => {
+          const projectId = String(args['projectId']);
+          const hard = typeof args['hard'] === 'boolean' ? args['hard'] : false;
+          const trackedArgs = { projectId, ...(hard ? { hard } : {}) };
+          const res = await this.runTracked(ctx, 'reload_project_browser', undefined, trackedArgs, async () => {
+            this.host.safetyPolicy.assertNotPaused('reload_project_browser');
+            if (!ws.reloadBrowser) {
+              throw new ProtocolError('reload_project_browser is not configured on this Neemo MCP host.');
+            }
+            this.host.safetyPolicy.recordStep('reload_project_browser', trackedArgs);
+            return await ws.reloadBrowser(projectId, hard);
+          });
           return jsonTextResult(res, res);
         }
       });
@@ -1368,6 +1551,89 @@ export class McpToolRegistry {
     this.registerWebViewTools();
   }
 
+  private registerReverseTetherTools(): void {
+    const reverseTetherLimitsText = REVERSE_TETHER_LIMITS.join(' ');
+
+    this.register({
+      name: 'start_reverse_tether',
+      description:
+        `Share the PC's internet connection with a USB-connected Android device over adb reverse via a 127.0.0.1-only HTTP + HTTPS CONNECT proxy (defaults to port 8888), reading and saving the device's current global http_proxy setting before pointing it at the proxy. Refuses wifi and emulator devices. Limits: ${reverseTetherLimitsText}`,
+      inputSchema: {
+        type: 'object',
+        required: ['deviceId'],
+        additionalProperties: false,
+        properties: {
+          deviceId: { type: 'string', minLength: 1, description: 'USB-connected Android device serial ID' },
+          port: { type: 'integer', minimum: 1, maximum: 65535, description: 'Optional local loopback proxy port (defaults to 8888 or next free port)' }
+        }
+      },
+      execute: async (args, ctx) => {
+        const deviceId = String(args['deviceId']);
+        const port = typeof args['port'] === 'number' ? args['port'] : undefined;
+        const trackedArgs = { deviceId, ...(port !== undefined ? { port } : {}) };
+        const res = await this.runTracked(ctx, 'start_reverse_tether', deviceId, trackedArgs, async () => {
+          this.host.safetyPolicy.assertNotPaused('start_reverse_tether');
+          if (!this.host.reverseTether) {
+            throw new ProtocolError('USB reverse tethering service is not configured on this Neemo MCP host.');
+          }
+          this.host.safetyPolicy.recordStep('start_reverse_tether', trackedArgs);
+          return await this.host.reverseTether.start(deviceId, port);
+        });
+        return jsonTextResult(res, res as unknown as Record<string, unknown>);
+      }
+    });
+
+    this.register({
+      name: 'stop_reverse_tether',
+      description:
+        'Stop USB reverse tethering for a device: restores the saved previous global http_proxy value (:0 if it was null), removes the adb reverse tunnel, and stops the proxy if no other device is using it.',
+      inputSchema: {
+        type: 'object',
+        required: ['deviceId'],
+        additionalProperties: false,
+        properties: {
+          deviceId: { type: 'string', minLength: 1, description: 'Android device serial ID' }
+        }
+      },
+      execute: async (args, ctx) => {
+        const deviceId = String(args['deviceId']);
+        const res = await this.runTracked(ctx, 'stop_reverse_tether', deviceId, { deviceId }, async () => {
+          this.host.safetyPolicy.assertNotPaused('stop_reverse_tether');
+          if (!this.host.reverseTether) {
+            throw new ProtocolError('USB reverse tethering service is not configured on this Neemo MCP host.');
+          }
+          this.host.safetyPolicy.recordStep('stop_reverse_tether', { deviceId });
+          return await this.host.reverseTether.stop(deviceId);
+        });
+        return jsonTextResult(res, res as unknown as Record<string, unknown>);
+      }
+    });
+
+    this.register({
+      name: 'get_reverse_tether_status',
+      description:
+        `Get USB reverse tethering status: proxy running state, 127.0.0.1 port, active devices, byte and connection counts, pending crash-recovery sessions, and the global http_proxy setting currently on the device. Limits: ${reverseTetherLimitsText}`,
+      inputSchema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          deviceId: { type: 'string', minLength: 1, description: 'Optional Android device serial ID to inspect its live global http_proxy setting' }
+        }
+      },
+      execute: async (args, ctx) => {
+        const deviceId = typeof args['deviceId'] === 'string' && args['deviceId'].trim() ? args['deviceId'].trim() : undefined;
+        const trackedArgs = deviceId ? { deviceId } : {};
+        const res = await this.runTracked(ctx, 'get_reverse_tether_status', deviceId, trackedArgs, async () => {
+          if (!this.host.reverseTether) {
+            throw new ProtocolError('USB reverse tethering service is not configured on this Neemo MCP host.');
+          }
+          return await this.host.reverseTether.getStatus(deviceId);
+        });
+        return jsonTextResult(res, res as unknown as Record<string, unknown>);
+      }
+    });
+  }
+
   private async runOnlyProjectFallback(
     ws: NonNullable<McpToolHost['workspace']>,
     projectId: string,
@@ -1432,6 +1698,39 @@ export class McpToolRegistry {
     return {
       ...startRes,
       projectId,
+      stoppedProjectIds,
+      stoppedForwardProjectIds
+    };
+  }
+
+  private async stopAllProjectsFallback(ws: NonNullable<McpToolHost['workspace']>): Promise<Record<string, unknown>> {
+    const stoppedForwardProjectIds: string[] = [];
+    const forwards = await ws.listPortForwards();
+    for (const fwd of forwards) {
+      if (!fwd || typeof fwd !== 'object') continue;
+      const rec = fwd as Record<string, unknown>;
+      const fid = typeof rec['projectId'] === 'string' ? rec['projectId'] : '';
+      const active = rec['isActive'] !== false;
+      if (fid && active) {
+        if (await ws.stopPortForward(fid)) stoppedForwardProjectIds.push(fid);
+      }
+    }
+
+    const stoppedProjectIds: string[] = [];
+    const projects = await ws.listProjects();
+    for (const proj of projects) {
+      const pid = typeof proj['id'] === 'string' ? proj['id'] : '';
+      const status = proj['status'];
+      const procPid = proj['pid'];
+      if (pid && (status === 'running' || status === 'starting' || status === 'stopping' || Boolean(procPid))) {
+        const res = await ws.stopProject(pid);
+        if (res.success) stoppedProjectIds.push(pid);
+      }
+    }
+
+    return {
+      success: true,
+      count: stoppedProjectIds.length,
       stoppedProjectIds,
       stoppedForwardProjectIds
     };
@@ -1538,6 +1837,113 @@ export class McpToolRegistry {
         const res = await this.runTracked(ctx, 'webview_eval', selector.deviceId, trackedArgs, async callId => {
           await this.enforceWebViewMutationPolicy(callId, ctx, 'webview_eval', selector, trackedArgs);
           return await this.requireWebViewHost().eval({ ...selector, expression, awaitPromise, timeoutMs });
+        });
+        return jsonTextResult(res, res);
+      }
+    });
+
+    this.register({
+      name: 'webview_click',
+      description:
+        'Scroll an element matching a CSS selector into view, focus it, dispatch pointer/mouse/click events, and return an element summary (zero raw JS needed).',
+      inputSchema: {
+        type: 'object',
+        required: ['selector'],
+        additionalProperties: false,
+        properties: {
+          ...targetProps,
+          selector: { type: 'string', minLength: 1, description: 'CSS selector of the element to click' }
+        }
+      },
+      execute: async (args, ctx) => {
+        const target = this.extractTargetSelector(args);
+        const selector = String(args['selector']);
+        const trackedArgs = { ...target, selector };
+        const res = await this.runTracked(ctx, 'webview_click', target.deviceId, trackedArgs, async callId => {
+          await this.enforceWebViewMutationPolicy(callId, ctx, 'webview_click', target, trackedArgs);
+          const wv = this.requireWebViewHost();
+          if (!wv.click) {
+            throw new ProtocolError('webview_click is not configured on this Neemo MCP host.');
+          }
+          this.host.safetyPolicy.recordStep('webview_click', trackedArgs);
+          return await wv.click({ ...target, selector });
+        });
+        return jsonTextResult(res, res);
+      }
+    });
+
+    this.register({
+      name: 'webview_type',
+      description:
+        'Focus an input, textarea, select, or contentEditable element matching a CSS selector, set its value natively (React/Angular-compatible), dispatch input/change events, and optionally clear first or submit.',
+      inputSchema: {
+        type: 'object',
+        required: ['selector', 'text'],
+        additionalProperties: false,
+        properties: {
+          ...targetProps,
+          selector: { type: 'string', minLength: 1, description: 'CSS selector of the target input/textarea/editable element' },
+          text: { type: 'string', description: 'Text to type into the element' },
+          clear: { type: 'boolean', default: true, description: 'Clear existing value before typing (default true)' },
+          submit: { type: 'boolean', default: false, description: 'Dispatch Enter key events and submit the enclosing form when true' }
+        }
+      },
+      execute: async (args, ctx) => {
+        const target = this.extractTargetSelector(args);
+        const selector = String(args['selector']);
+        const text = String(args['text']);
+        const clear = typeof args['clear'] === 'boolean' ? args['clear'] : true;
+        const submit = typeof args['submit'] === 'boolean' ? args['submit'] : false;
+        const trackedArgs = { ...target, selector, text, clear, submit };
+        const res = await this.runTracked(ctx, 'webview_type', target.deviceId, trackedArgs, async callId => {
+          await this.enforceWebViewMutationPolicy(callId, ctx, 'webview_type', target, trackedArgs);
+          const wv = this.requireWebViewHost();
+          if (!wv.type) {
+            throw new ProtocolError('webview_type is not configured on this Neemo MCP host.');
+          }
+          this.host.safetyPolicy.recordStep('webview_type', trackedArgs);
+          return await wv.type({ ...target, selector, text, clear, submit });
+        });
+        return jsonTextResult(res, res);
+      }
+    });
+
+    this.register({
+      name: 'webview_wait_for',
+      description:
+        'Read-only poll until an element matching a CSS selector exists (and is visible by default) in an Android WebView or Neemo desktop browser tab, or timeoutMs expires.',
+      inputSchema: {
+        type: 'object',
+        required: ['selector'],
+        additionalProperties: false,
+        properties: {
+          ...targetProps,
+          selector: { type: 'string', minLength: 1, description: 'CSS selector to wait for' },
+          timeoutMs: { type: 'integer', minimum: 100, maximum: 60000, default: 10000, description: 'Maximum wait duration in ms (default 10000)' },
+          visible: { type: 'boolean', default: true, description: 'Require the matched element to be visible (default true)' },
+          pollIntervalMs: { type: 'integer', minimum: 50, maximum: 2000, default: 200, description: 'Poll interval in ms (default 200)' }
+        }
+      },
+      execute: async (args, ctx) => {
+        const target = this.extractTargetSelector(args);
+        const selector = String(args['selector']);
+        const timeoutMs = typeof args['timeoutMs'] === 'number' ? args['timeoutMs'] : 10000;
+        const visible = typeof args['visible'] === 'boolean' ? args['visible'] : true;
+        const pollIntervalMs = typeof args['pollIntervalMs'] === 'number' ? args['pollIntervalMs'] : 200;
+        const trackedArgs = { ...target, selector, timeoutMs, visible, pollIntervalMs };
+        const res = await this.runTracked(ctx, 'webview_wait_for', target.deviceId, trackedArgs, async () => {
+          const wv = this.requireWebViewHost();
+          if (!wv.waitFor) {
+            throw new ProtocolError('webview_wait_for is not configured on this Neemo MCP host.');
+          }
+          return await wv.waitFor({
+            ...target,
+            selector,
+            timeoutMs,
+            visible,
+            pollIntervalMs,
+            assertActive: () => this.host.safetyPolicy.assertNotPaused('webview_wait_for')
+          });
         });
         return jsonTextResult(res, res);
       }

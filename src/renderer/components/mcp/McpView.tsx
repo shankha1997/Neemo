@@ -11,17 +11,23 @@ import {
   ShieldCheck,
   ShieldOff,
   Smartphone,
+  Sparkles,
   TerminalSquare,
   Trash2
 } from 'lucide-react';
+import type { GlobalClientDetectionStatus, SupportedIdeClient } from '../../../shared/mirror-types';
 import { useHubActions } from '../../context/ProjectHubContext';
 import {
+  AI_CLIENT_ORDER,
   clearMcpRecords,
   exportAgentRecording,
+  formatAllClientsInstallToast,
+  installAllClientsGlobal,
   setAgentPaused,
   setConnectModalOpen,
   setRecordingActive,
   setSensitiveGateEnabled,
+  summarizeClientStatus,
   updateMcpConfig,
   useMcpState
 } from '../../store/mcp';
@@ -33,6 +39,9 @@ const DEVICE_TOOL_NAMES = new Set([
   'get_screenshot',
   'get_ui_tree',
   'read_logs',
+  'start_reverse_tether',
+  'stop_reverse_tether',
+  'get_reverse_tether_status',
   'tap',
   'long_press',
   'swipe',
@@ -52,9 +61,39 @@ const WEBVIEW_TOOL_NAMES = new Set([
   'webview_matched_styles',
   'webview_focus_state',
   'webview_navigate',
+  'webview_click',
+  'webview_type',
+  'webview_wait_for',
   'webview_screenshot',
   'webview_console',
   'webview_network'
+]);
+
+const WORKSPACE_TOOL_NAMES = new Set([
+  'ensure_project',
+  'scan_projects',
+  'list_projects',
+  'get_project',
+  'start_project',
+  'stop_project',
+  'stop_all_projects',
+  'restart_project',
+  'run_only_project',
+  'get_project_logs',
+  'get_network_requests',
+  'get_network_request_details',
+  'get_console_logs',
+  'open_project_browser',
+  'close_project_browser',
+  'reload_project_browser',
+  'list_port_forwards',
+  'start_port_forward',
+  'stop_port_forward',
+  'get_tunnel_status',
+  'start_tunnel_sign_in',
+  'cancel_tunnel_sign_in',
+  'run_on_device',
+  'mobile_dev_action'
 ]);
 
 export const McpView: React.FC = () => {
@@ -62,14 +101,30 @@ export const McpView: React.FC = () => {
   const mcp = useMcpState();
   const [toolFilter, setToolFilter] = useState<'all' | 'device' | 'webview' | 'workspace'>('all');
   const [selectedCallId, setSelectedCallId] = useState<string | null>(null);
+  const [settingUpAll, setSettingUpAll] = useState(false);
 
   const status = mcp.status;
   const policy = status?.policy;
 
+  const clientsById = useMemo(() => {
+    const map = new Map<SupportedIdeClient, GlobalClientDetectionStatus>();
+    for (const c of mcp.clientsStatus) map.set(c.clientId, c);
+    return map;
+  }, [mcp.clientsStatus]);
+
+  const readyClientsCount = useMemo(
+    () => AI_CLIENT_ORDER.filter(c => summarizeClientStatus(clientsById.get(c.id)).kind === 'ready').length,
+    [clientsById]
+  );
+
   const filteredTools = useMemo(() => {
     if (toolFilter === 'device') return mcp.tools.filter(t => DEVICE_TOOL_NAMES.has(t.name));
     if (toolFilter === 'webview') return mcp.tools.filter(t => WEBVIEW_TOOL_NAMES.has(t.name));
-    if (toolFilter === 'workspace') return mcp.tools.filter(t => !DEVICE_TOOL_NAMES.has(t.name) && !WEBVIEW_TOOL_NAMES.has(t.name));
+    if (toolFilter === 'workspace') {
+      return mcp.tools.filter(
+        t => WORKSPACE_TOOL_NAMES.has(t.name) || (!DEVICE_TOOL_NAMES.has(t.name) && !WEBVIEW_TOOL_NAMES.has(t.name))
+      );
+    }
     return mcp.tools;
   }, [mcp.tools, toolFilter]);
 
@@ -91,6 +146,20 @@ export const McpView: React.FC = () => {
     }
   };
 
+  const handleSetupAll = async () => {
+    if (settingUpAll) return;
+    setSettingUpAll(true);
+    try {
+      const res = await installAllClientsGlobal({ transport: 'stdio', mode: 'sync' });
+      const msg = formatAllClientsInstallToast(res);
+      toast(msg.text, msg.type);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not set up AI tools globally', 'error');
+    } finally {
+      setSettingUpAll(false);
+    }
+  };
+
   return (
     <div className="page mcp-view">
       {/* Top Server & Safety Control Card */}
@@ -108,7 +177,7 @@ export const McpView: React.FC = () => {
               {policy?.paused && <Badge tone="danger">Kill Switch Paused</Badge>}
             </div>
             <p className="subtle" style={{ fontSize: 'var(--text-sm)' }}>
-              Connect Claude Code, Google Antigravity, Cursor, or VS Code Copilot to control mirrored Android phones and Neemo dev servers.
+              Connect Claude Code, Google Antigravity, Cursor, Grok Build, and VS Code Copilot to control mirrored Android phones and Neemo dev servers.
             </p>
             {status?.error && <div className="text-danger" style={{ fontSize: 'var(--text-xs)' }}>{status.error}</div>}
           </div>
@@ -128,6 +197,44 @@ export const McpView: React.FC = () => {
               Connect AI Tool
             </Button>
           </div>
+        </div>
+
+        {/* Global Zero-Setup Connections Strip */}
+        <div className="mcp-clients-strip">
+          <div className="mcp-clients-strip__head">
+            <span className="mcp-label">Global Zero-Setup Connections</span>
+            <Badge tone={readyClientsCount === AI_CLIENT_ORDER.length ? 'success' : 'neutral'}>
+              {readyClientsCount}/{AI_CLIENT_ORDER.length} Ready
+            </Badge>
+          </div>
+
+          <div className="mcp-clients-strip__items">
+            {AI_CLIENT_ORDER.map(client => {
+              const summary = summarizeClientStatus(clientsById.get(client.id));
+              return (
+                <button
+                  key={client.id}
+                  type="button"
+                  className="mcp-client-chip"
+                  title={`${client.label}: ${summary.tooltip}`}
+                  onClick={() => setConnectModalOpen(true, client.id)}
+                >
+                  <span className="mcp-client-chip__name">{client.shortLabel}</span>
+                  <Badge tone={summary.tone}>{summary.heroLabel}</Badge>
+                </button>
+              );
+            })}
+          </div>
+
+          <Button
+            size="sm"
+            variant="tonal"
+            icon={<Sparkles size={13} />}
+            loading={settingUpAll}
+            onClick={() => void handleSetupAll()}
+          >
+            Setup All AI Tools
+          </Button>
         </div>
 
         {/* Safety Policy, Kill Switch & Recorder Bar */}
@@ -208,7 +315,9 @@ export const McpView: React.FC = () => {
                 ? { label: 'Android', tone: 'info' as const }
                 : WEBVIEW_TOOL_NAMES.has(tool.name)
                   ? { label: 'WebView', tone: 'warning' as const }
-                  : { label: 'Neemo', tone: 'neutral' as const };
+                  : WORKSPACE_TOOL_NAMES.has(tool.name)
+                    ? { label: 'Workspace', tone: 'accent' as const }
+                    : { label: 'Neemo', tone: 'neutral' as const };
               return (
                 <div key={tool.name} className="mcp-tool-row">
                   <div className="row" style={{ gap: 8 }}>
@@ -236,7 +345,7 @@ export const McpView: React.FC = () => {
               <EmptyState
                 icon={<Bot size={20} />}
                 title="No tool calls yet"
-                text="Connect Claude Code, Antigravity, Cursor, or VS Code using the button above to inspect live AI calls here."
+                text="Connect Claude Code, Antigravity, Cursor, Grok Build, or VS Code using the buttons above to inspect live AI calls here."
               />
             ) : (
               <div className="mcp-feed">

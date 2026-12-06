@@ -1,6 +1,6 @@
 # bin/
 
-- `devicemirror-server.jar`: in-house on-device Android mirroring server (sourced from `D:\Device Mirror`) used by Neemo's embedded Device Mirror viewport.
+- `devicemirror-server.jar`: in-house on-device Android mirroring server used by Neemo's embedded Device Mirror viewport.
 - `neemo-mcp-bridge.mjs`: zero-dependency stdio-to-Streamable-HTTP bridge for stdio-only AI coding tools connecting to Neemo's embedded MCP server.
 - `code-tunnel.exe`: Microsoft's dev tunnel CLI used by Neemo's **Public link** option (not committed to git).
 

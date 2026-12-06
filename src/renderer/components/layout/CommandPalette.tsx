@@ -4,7 +4,8 @@ import {
   Play,
   Square,
   Globe,
-  LayoutDashboard,
+  Home,
+  Smartphone,
   Boxes,
   Cable,
   ScrollText,
@@ -16,7 +17,8 @@ import {
   SunMoon,
   Activity,
   SquareTerminal,
-  RotateCw
+  RotateCw,
+  Send
 } from 'lucide-react';
 import { useProjectHub } from '../../context/ProjectHubContext';
 import { FrameworkIcon } from '../../assets/FrameworkIcons';
@@ -126,10 +128,13 @@ export const CommandPalette: React.FC = () => {
     }
 
     const nav: Array<[string, string, React.ReactNode, () => void, string?]> = [
-      ['Go to Overview', 'overview home dashboard', <LayoutDashboard size={15} />, () => ctx.navigate({ name: 'overview' })],
+      ['Go to Home', 'overview home dashboard', <Home size={15} />, () => ctx.navigate({ name: 'overview' })],
       ['Go to Projects', 'projects list all', <Boxes size={15} />, () => ctx.navigate({ name: 'projects' })],
-      ['Go to Ports & Sharing', 'ports forward share tunnel lan', <Cable size={15} />, () => ctx.navigate({ name: 'ports' })],
+      ['Go to Devices', 'devices android phone emulator mirror adb', <Smartphone size={15} />, () => ctx.navigate({ name: 'devices' })],
+      ['Go to Port inspector', 'ports listening process free kill forward share tunnel lan', <Cable size={15} />, () => ctx.navigate({ name: 'ports' })],
       ['Go to Output', 'logs output terminal console', <ScrollText size={15} />, () => ctx.navigate({ name: 'logs' })],
+      ['Go to API Client', 'api client postman bruno curl request http rest send', <Send size={15} />, () => ctx.navigate({ name: 'api' })],
+      ['Go to Resources', 'resources cpu memory ram disk usage performance graph', <Activity size={15} />, () => ctx.navigate({ name: 'resources' })],
       ['Go to AI Agents (MCP)', 'mcp ai agents antigravity claude cursor', <Bot size={15} />, () => ctx.navigate({ name: 'mcp' })],
       ['Connect AI Tool (MCP)', 'mcp connect claude cursor antigravity vscode', <Plug size={15} />, () => setConnectModalOpen(true)],
       ['Open Settings', 'settings preferences config', <Settings size={15} />, () => ctx.navigate({ name: 'settings' }), 'Ctrl ,'],

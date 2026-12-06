@@ -1,6 +1,6 @@
 {
   "name": "neemo",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "private": true,
   "description": "A desktop control centre for every dev project on your machine: find, start and stop them, manage ports, share them on your LAN or the internet, and debug them in a built-in browser with network capture.",
   "main": "dist-electron/main/index.js",
@@ -37,16 +37,16 @@
     "test:watch": "vitest",
     "prepackage": "node tools/clean-msi.cjs",
     "package": "npm run build && electron-builder --win --dir",
-    "predist": "node tools/clean-msi.cjs",
+    "predist": "node tools/clean-msi.cjs && npm version patch --no-git-tag-version",
     "dist": "npm run build && electron-builder --win",
     "clean:msi": "node tools/clean-msi.cjs",
-    "prebuild:msi": "node tools/clean-msi.cjs",
+    "prebuild:msi": "node tools/clean-msi.cjs && npm version patch --no-git-tag-version",
     "build:msi": "npm run build && electron-builder --win msi",
-    "prebuild:exe": "node tools/clean-msi.cjs",
+    "prebuild:exe": "node tools/clean-msi.cjs && npm version patch --no-git-tag-version",
     "build:exe": "npm run build && electron-builder --win nsis",
-    "prebuild:all": "node tools/clean-msi.cjs",
-    "build:all": "npm run build && electron-builder --win msi nsis",
-    "prebuild:portable": "node tools/clean-msi.cjs",
+    "prebuild:all": "node tools/clean-msi.cjs && npm version patch --no-git-tag-version",
+    "build:all": "npm run build && electron-builder --win --dir && node tools/build-installers.cjs",
+    "prebuild:portable": "node tools/clean-msi.cjs && npm version patch --no-git-tag-version",
     "build:portable": "npm run build && electron-builder --win portable",
     "prebuild:unpacked": "node tools/clean-msi.cjs",
     "build:unpacked": "npm run build && electron-builder --win --dir"
@@ -73,8 +73,11 @@
     "appId": "com.neemo.desktop",
     "productName": "Neemo",
     "npmRebuild": false,
+    "electronLanguages": [
+      "en-US"
+    ],
     "directories": {
-      "output": "release/Neemo",
+      "output": "release/Neemo/${version}",
       "buildResources": "build"
     },
     "extraResources": [

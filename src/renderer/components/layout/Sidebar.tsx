@@ -1,11 +1,18 @@
 import React from 'react';
-import { LayoutDashboard, Boxes, Cable, ScrollText, Settings, FolderOpen, ChevronRight, Bot, Plug } from 'lucide-react';
+import { Home, Smartphone, Boxes, Cable, ScrollText, Settings, FolderOpen, ChevronRight, Bot, Plug, Send, Activity } from 'lucide-react';
 import { useProjectHub, View } from '../../context/ProjectHubContext';
 import { LogoMark } from '../../assets/Logo';
 import { folderName, projectName, projectPort } from '../../lib/format';
 import { setConnectModalOpen, useMcpState } from '../../store/mcp';
 
-type NavName = 'overview' | 'projects' | 'ports' | 'logs' | 'mcp' | 'settings';
+type NavName = 'overview' | 'projects' | 'devices' | 'ports' | 'logs' | 'api' | 'resources' | 'mcp' | 'settings';
+type NavItem = {
+  name: NavName;
+  label: string;
+  icon: React.ReactNode;
+  count?: number;
+  live?: boolean;
+};
 
 export const Sidebar: React.FC = () => {
   const { view, navigate, projects, settings, selectDirectory, openProject, portForwards } = useProjectHub();
@@ -14,16 +21,48 @@ export const Sidebar: React.FC = () => {
   const live = projects.filter(p => p.status === 'running' || p.status === 'starting' || p.status === 'stopping');
   const activeName: string = view.name === 'project' ? 'projects' : view.name;
 
-  const items: Array<{ name: NavName; label: string; icon: React.ReactNode; count?: number; live?: boolean }> = [
-    { name: 'overview', label: 'Overview', icon: <LayoutDashboard size={17} /> },
-    { name: 'projects', label: 'Projects', icon: <Boxes size={17} />, count: projects.length },
-    { name: 'ports', label: 'Ports & Sharing', icon: <Cable size={17} />, count: portForwards.length || undefined, live: portForwards.length > 0 },
-    { name: 'logs', label: 'Output', icon: <ScrollText size={17} /> },
-    { name: 'mcp', label: 'AI Agents', icon: <Bot size={17} />, count: mcp.records.length || undefined, live: Boolean(mcp.status?.running) },
-    { name: 'settings', label: 'Settings', icon: <Settings size={17} /> }
+  const groups: Array<{ title?: string; items: NavItem[] }> = [
+    {
+      items: [
+        { name: 'overview', label: 'Home', icon: <Home size={17} /> },
+        {
+          name: 'projects',
+          label: 'Projects',
+          icon: <Boxes size={17} />,
+          count: projects.length
+        },
+        { name: 'devices', label: 'Devices', icon: <Smartphone size={17} /> }
+      ]
+    },
+    {
+      title: 'Tools',
+      items: [
+        {
+          name: 'ports',
+          label: 'Port inspector',
+          icon: <Cable size={17} />,
+          count: portForwards.length || undefined,
+          live: portForwards.length > 0
+        },
+        { name: 'logs', label: 'Output', icon: <ScrollText size={17} /> },
+        { name: 'api', label: 'API Client', icon: <Send size={17} /> },
+        { name: 'resources', label: 'Resources', icon: <Activity size={17} /> }
+      ]
+    },
+    {
+      title: 'Workspace',
+      items: [
+        {
+          name: 'mcp',
+          label: 'AI Agents',
+          icon: <Bot size={17} />,
+          count: mcp.records.length || undefined,
+          live: Boolean(mcp.status?.running)
+        },
+        { name: 'settings', label: 'Settings', icon: <Settings size={17} /> }
+      ]
+    }
   ];
-
-  const activeIndex = items.findIndex(item => item.name === activeName);
 
   return (
     <aside className="sidebar">
@@ -33,23 +72,41 @@ export const Sidebar: React.FC = () => {
       </div>
 
       <div className="sidebar__scroll">
-        <nav className="nav" aria-label="Main" style={{ '--nav-index': activeIndex } as React.CSSProperties}>
-          {activeIndex >= 0 && <span className="nav__indicator" aria-hidden="true" />}
-          {items.map(item => (
-            <button
-              key={item.name}
-              type="button"
-              className={`nav__item${activeName === item.name ? ' is-active' : ''}`}
-              onClick={() => navigate({ name: item.name } as View)}
-            >
-              <span className="nav__icon">{item.icon}</span>
-              {item.label}
-              {item.count !== undefined && item.count > 0 && (
-                <span className={`nav__count${item.live ? ' nav__count--live' : ''}`}>{item.count}</span>
-              )}
-            </button>
-          ))}
-        </nav>
+        {groups.map((group, g) => {
+          // Each group slides its own highlight (--nav-index steps are per group).
+          const activeIndex = group.items.findIndex(item => item.name === activeName);
+          return (
+            <div key={g} className={group.title ? 'sidebar__section' : undefined}>
+              {group.title && <div className="sidebar__section-title">{group.title}</div>}
+              <nav
+                className="nav"
+                aria-label={group.title || 'Main'}
+                style={
+                  {
+                    '--nav-index': Math.max(activeIndex, 0)
+                  } as React.CSSProperties
+                }
+              >
+                {activeIndex >= 0 && <span className="nav__indicator" aria-hidden="true" />}
+                {group.items.map(item => (
+                  <button
+                    key={item.name}
+                    type="button"
+                    className={`nav__item${activeName === item.name ? ' is-active' : ''}`}
+                    onClick={() => navigate({ name: item.name } as View)}
+                    aria-current={activeName === item.name ? 'page' : undefined}
+                  >
+                    <span className="nav__icon">{item.icon}</span>
+                    {item.label}
+                    {item.count !== undefined && item.count > 0 && (
+                      <span className={`nav__count${item.live ? ' nav__count--live' : ''}`}>{item.count}</span>
+                    )}
+                  </button>
+                ))}
+              </nav>
+            </div>
+          );
+        })}
 
         <div className="sidebar__section">
           <div className="sidebar__section-title">

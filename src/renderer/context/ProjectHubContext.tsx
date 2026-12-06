@@ -10,9 +10,12 @@ import {
 } from '../../shared/types';
 import { consoleFeed, logsFeed, networkFeed, pageLoadStore } from '../store/feeds';
 import { connectivity } from '../store/connectivity';
+import { forwardEvent, recordActivity, statusEvent } from '../store/activity';
+import { ACCENT_VAR_NAMES, accentVars } from '../../shared/accents';
 import { projectName, projectUrl } from '../lib/format';
 
-export type WorkspaceTab = 'overview' | 'terminal' | 'devices' | 'network' | 'console' | 'sharing' | 'settings';
+/** 'terminal' and 'console' open the Logs tab filtered to that source. */
+export type WorkspaceTab = 'overview' | 'logs' | 'terminal' | 'devices' | 'network' | 'console' | 'sharing' | 'settings';
 
 export type ProjectFilter = 'all' | 'running' | 'stopped' | 'favorites' | 'error';
 
@@ -23,6 +26,9 @@ export type View =
   | { name: 'ports' }
   | { name: 'logs'; projectId?: string }
   | { name: 'mcp' }
+  | { name: 'api' }
+  | { name: 'resources' }
+  | { name: 'devices'; projectId?: string }
   | { name: 'settings' };
 
 export type PendingAction = 'start' | 'stop' | 'restart';
@@ -49,6 +55,7 @@ interface ProjectHubContextType {
   navigate: (view: View) => void;
   openProject: (projectId: string, tab?: WorkspaceTab) => void;
   goBack: () => void;
+  goForward: () => void;
   canGoBack: boolean;
 
   isScanning: boolean;
@@ -91,6 +98,7 @@ export type HubActions = Pick<
   | 'navigate'
   | 'openProject'
   | 'goBack'
+  | 'goForward'
   | 'setPortConflict'
   | 'setPaletteOpen'
   | 'toast'
@@ -137,7 +145,9 @@ export const ProjectHubProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [systemPref, setSystemPref] = useState<'dark' | 'light'>(systemTheme);
   const [portForwards, setPortForwards] = useState<PortForwardEntry[]>([]);
   const [browserSessions, setBrowserSessions] = useState<Record<string, BrowserSessionInfo>>({});
-  const [history, setHistory] = useState<View[]>([{ name: 'overview' }]);
+  // Back stack + forward stack in one state, so one update moves a view between them.
+  const [nav, setNav] = useState<{ stack: View[]; future: View[] }>({ stack: [{ name: 'overview' }], future: [] });
+  const history = nav.stack;
   const [isScanning, setIsScanning] = useState(false);
   const [scanProgress, setScanProgress] = useState<ScanProgress | null>(null);
   const [pending, setPending] = useState<Record<string, PendingAction>>({});
@@ -170,14 +180,14 @@ export const ProjectHubProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   // -------------------------------------------------------- navigation
 
   const navigate = useCallback((next: View) => {
-    setHistory(prev => {
+    setNav(({ stack: prev, future }) => {
       const cur = prev[prev.length - 1];
-      if (JSON.stringify(cur) === JSON.stringify(next)) return prev;
+      if (JSON.stringify(cur) === JSON.stringify(next)) return { stack: prev, future };
       // Switching tabs inside the same project replaces instead of stacking.
       if (cur.name === 'project' && next.name === 'project' && cur.projectId === next.projectId) {
-        return [...prev.slice(0, -1), next];
+        return { stack: [...prev.slice(0, -1), next], future };
       }
-      return [...prev.slice(-30), next];
+      return { stack: [...prev.slice(-30), next], future: [] };
     });
   }, []);
 
@@ -186,7 +196,15 @@ export const ProjectHubProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     [navigate]
   );
 
-  const goBack = useCallback(() => setHistory(prev => (prev.length > 1 ? prev.slice(0, -1) : prev)), []);
+  const goBack = useCallback(
+    () =>
+      setNav(n => (n.stack.length > 1 ? { stack: n.stack.slice(0, -1), future: [n.stack[n.stack.length - 1], ...n.future] } : n)),
+    []
+  );
+  const goForward = useCallback(
+    () => setNav(n => (n.future.length ? { stack: [...n.stack, n.future[0]], future: n.future.slice(1) } : n)),
+    []
+  );
 
   // ------------------------------------------------------------- theme
 
@@ -202,15 +220,27 @@ export const ProjectHubProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const themeSettled = useRef(false);
   const settingsLoaded = !!settings;
+  const accent = settings?.accent;
   useEffect(() => {
     // Until the settings load, the theme the preload painted (the saved one) stays as it is.
     if (!settingsLoaded) return;
     const root = document.documentElement;
     const first = !themeSettled.current;
     themeSettled.current = true;
-    if (root.dataset.theme === resolvedTheme) return;
+    const applyAccent = () => {
+      const vars = accentVars(accent, resolvedTheme);
+      for (const name of ACCENT_VAR_NAMES) {
+        if (vars) root.style.setProperty(name, vars[name]);
+        else root.style.removeProperty(name);
+      }
+    };
+    if (root.dataset.theme === resolvedTheme) {
+      applyAccent();
+      return;
+    }
     const apply = () => {
       root.dataset.theme = resolvedTheme;
+      applyAccent(); // the accent has a shade per theme: switch it inside the same reveal
     };
     // A theme switch reveals the new theme in a circle growing from the theme button
     // (see ::view-transition-new(root) in app.css). Never on startup, and never in a
@@ -223,7 +253,13 @@ export const ProjectHubProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (animate) document.startViewTransition(apply);
     else apply();
-  }, [resolvedTheme, settingsLoaded]);
+  }, [resolvedTheme, settingsLoaded, accent]);
+
+  const reduceTransparency = !!settings?.reduceTransparency;
+  useEffect(() => {
+    if (reduceTransparency) document.documentElement.dataset.transparency = 'reduced';
+    else delete document.documentElement.dataset.transparency;
+  }, [reduceTransparency]);
 
   // ----------------------------------------------------------- loading
 
@@ -291,6 +327,7 @@ export const ProjectHubProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
     const offStatus = a.onProjectStatus(updated => {
       const prev = projectsRef.current.find(p => p.id === updated.id);
+      recordActivity(statusEvent(prev?.status, updated));
       setProjects(list => list.map(p => (p.id === updated.id ? { ...p, ...updated } : p)));
       if (updated.status === 'running' || updated.status === 'stopped' || updated.status === 'error') clearPending(updated.id);
 
@@ -307,17 +344,18 @@ export const ProjectHubProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         openWhenReady.current.delete(updated.id);
         toast(`${name} stopped unexpectedly`, 'error', {
           label: 'View output',
-          onClick: () => setHistory(h => [...h, { name: 'project', projectId: updated.id, tab: 'terminal' }])
+          onClick: () => setNav(n => ({ stack: [...n.stack, { name: 'project', projectId: updated.id, tab: 'terminal' }], future: [] }))
         });
       }
     });
     const offLogs = a.onProjectLogs(batch => logsFeed.push(batch));
-    const offForward = a.onPortForwardUpdated(entry =>
+    const offForward = a.onPortForwardUpdated(entry => {
+      recordActivity(forwardEvent(entry));
       setPortForwards(prev => {
         const others = prev.filter(f => f.projectId !== entry.projectId);
         return entry.isActive ? [...others, entry] : others;
-      })
-    );
+      });
+    });
     const offNetwork = a.onNetworkBatch(batch => networkFeed.push(batch));
     const offNetworkCleared = a.onNetworkCleared(projectId => networkFeed.clear(projectId));
     const offConsole = a.onConsoleBatch(batch => consoleFeed.push(batch));
@@ -332,8 +370,10 @@ export const ProjectHubProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     );
     const offScan = a.onScanProgress(p => setScanProgress(p));
     const offSettings = a.onSettingsChanged?.(s => setSettings(s));
+    const offProjects = a.onProjectsUpdated?.(list => setProjects(list));
 
     return () => {
+      offProjects?.();
       offSettings?.();
       cancelled = true;
       offStatus();
@@ -565,6 +605,7 @@ export const ProjectHubProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       navigate,
       openProject,
       goBack,
+      goForward,
       canGoBack: history.length > 1,
       isScanning,
       pending,
@@ -606,6 +647,7 @@ export const ProjectHubProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       navigate,
       openProject,
       goBack,
+      goForward,
       history.length,
       isScanning,
       pending,
@@ -641,6 +683,7 @@ export const ProjectHubProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       navigate,
       openProject,
       goBack,
+      goForward,
       setPortConflict,
       setPaletteOpen,
       toast,
@@ -670,6 +713,7 @@ export const ProjectHubProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       navigate,
       openProject,
       goBack,
+      goForward,
       toast,
       dismissToast,
       scanProjects,

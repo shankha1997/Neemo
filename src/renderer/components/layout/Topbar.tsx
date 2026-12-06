@@ -5,10 +5,13 @@ import { IconButton, Kbd } from '../ui';
 import { projectName } from '../../lib/format';
 
 const TITLES: Record<string, string> = {
-  overview: 'Overview',
+  overview: 'Home',
   projects: 'Projects',
-  ports: 'Ports & Sharing',
+  ports: 'Port inspector',
   logs: 'Output',
+  api: 'API Client',
+  resources: 'Resources',
+  devices: 'Devices',
   mcp: 'AI Agents',
   settings: 'Settings'
 };

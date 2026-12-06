@@ -5,6 +5,7 @@ import { MirrorPopout } from './components/workspace/mirror/MirrorPopout';
 import { ProjectHubProvider } from './context/ProjectHubContext';
 import { trackWindowIdle } from './lib/idle';
 import './styles/app.css';
+import './styles/glass.css';
 
 trackWindowIdle();
 

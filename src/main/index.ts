@@ -2,19 +2,49 @@ import { app, BrowserWindow, shell, nativeImage, Menu, nativeTheme } from 'elect
 import { fitWindow, registerWindowControls, trackWindowState, windowBackground } from './window-chrome';
 import path from 'path';
 import fs from 'fs';
+import { IPC_CHANNELS } from '../shared/ipc-events';
 import { StorageService } from './services/storage-service';
 import { ProcessManager } from './services/process-manager';
 import { PortForwardingService } from './services/forwarding-service';
 import { registerIpcHandlers } from './ipc-handlers';
 import { DeviceManager } from './services/device-manager';
+import { ReverseTetherService } from './services/reverse-tether-service';
 import { ChromiumBrowserManager } from './services/chromium-browser';
 import { MirrorManager } from './services/mirror/mirror-manager';
 import { McpService } from './services/mcp/mcp-service';
+import { ResourceMonitor } from './services/resource-monitor';
 
 // Set application identity for Windows taskbar and notifications
 app.setName('Neemo');
 if (process.platform === 'win32') {
   app.setAppUserModelId('com.neemo.desktop');
+}
+
+const SHUTDOWN_LIMIT_MS = 8000;
+let mainWindow: BrowserWindow | null = null;
+let shuttingDown = false;
+let cleanupDone = false;
+
+const hasCustomUserDataDir = process.argv.some(
+  arg => arg === '--user-data-dir' || arg.startsWith('--user-data-dir=')
+);
+const allowMultiInstance = hasCustomUserDataDir || process.env['NEEMO_ALLOW_MULTI_INSTANCE'] === '1';
+const gotSingleInstanceLock = allowMultiInstance ? true : app.requestSingleInstanceLock();
+
+if (!gotSingleInstanceLock) {
+  cleanupDone = true;
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (shuttingDown) return;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      if (!mainWindow.isVisible()) mainWindow.show();
+      mainWindow.focus();
+    } else if (app.isReady()) {
+      void createWindow();
+    }
+  });
 }
 
 // Electron prints "Electron Security Warning" into every unpackaged renderer —
@@ -44,12 +74,11 @@ app.on('certificate-error', (event, _webContents, url, _error, _certificate, cal
   callback(false);
 });
 
-let mainWindow: BrowserWindow | null = null;
-
 async function createWindow() {
   Menu.setApplicationMenu(null);
   StorageService.initialize();
   PortForwardingService.initialize();
+  void ReverseTetherService.initialize();
 
   const settings = StorageService.getSettings();
   const bounds = settings.windowBounds || { width: 1360, height: 860 };
@@ -118,6 +147,11 @@ async function createWindow() {
   void McpService.initialize();
   registerWindowControls();
   trackWindowState(mainWindow);
+  // Mouse back / forward buttons arrive as Windows app commands, not DOM events.
+  mainWindow.on('app-command', (_e, command) => {
+    const direction = command === 'browser-backward' ? 'back' : command === 'browser-forward' ? 'forward' : null;
+    if (direction && mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC_CHANNELS.EVENT_APP_NAVIGATE, direction);
+  });
 
   mainWindow.once('ready-to-show', () => {
     mainWindow?.show();
@@ -174,21 +208,20 @@ async function createWindow() {
 }
 
 // App lifecycle
-app.whenReady().then(createWindow);
+if (gotSingleInstanceLock) {
+  app.whenReady().then(createWindow);
+}
 
 /**
  * Stops dev servers, forwards and device runs, then exits. Runs once; a cleanup step that
  * hangs (a stuck taskkill, a tunnel CLI that won't die) can't keep Neemo alive in the
  * background: after SHUTDOWN_LIMIT_MS the app exits anyway.
  */
-const SHUTDOWN_LIMIT_MS = 8000;
-let shuttingDown = false;
-let cleanupDone = false;
-
 function shutdown(): void {
   if (shuttingDown) return;
   shuttingDown = true;
   StorageService.flush();
+  ResourceMonitor.stop();
   const limit = setTimeout(() => {
     console.warn('[Neemo] Cleanup took too long; exiting anyway.');
     StorageService.flush();
@@ -197,6 +230,7 @@ function shutdown(): void {
   Promise.allSettled([
     ProcessManager.stopAll(),
     PortForwardingService.stopAll(),
+    ReverseTetherService.stopAll(),
     DeviceManager.stopAll(),
     MirrorManager.stopAll(),
     McpService.stop()
@@ -224,7 +258,7 @@ app.on('before-quit', event => {
 app.on('will-quit', () => StorageService.flush());
 
 app.on('activate', () => {
-  if (BrowserWindow.getAllWindows().length === 0 && !shuttingDown) {
+  if (gotSingleInstanceLock && BrowserWindow.getAllWindows().length === 0 && !shuttingDown) {
     createWindow();
   }
 });

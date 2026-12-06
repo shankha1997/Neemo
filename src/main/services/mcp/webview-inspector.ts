@@ -302,17 +302,20 @@ function formatCdpException(exceptionDetails: any): string {
   return full.length > 8000 ? `${full.slice(0, 8000)}... [truncated]` : full;
 }
 
+function normalizeElementSummary(el: any): any {
+  if (!el || typeof el !== 'object') return el;
+  const { classes: rawClasses, ...rest } = el;
+  const cls = truncateClasses(Array.isArray(rawClasses) ? rawClasses.map(String) : []);
+  return {
+    ...rest,
+    classes: cls.classes,
+    ...(cls.classesTruncated ? { classesTruncated: true, totalClasses: cls.totalClasses } : {})
+  };
+}
+
 function normalizeQueryElementsResult(raw: any): any[] {
   if (!Array.isArray(raw)) return [];
-  return raw.map((el: any) => {
-    const { classes: rawClasses, ...rest } = el || {};
-    const cls = truncateClasses(Array.isArray(rawClasses) ? rawClasses.map(String) : []);
-    return {
-      ...rest,
-      classes: cls.classes,
-      ...(cls.classesTruncated ? { classesTruncated: true, totalClasses: cls.totalClasses } : {})
-    };
-  });
+  return raw.map(el => normalizeElementSummary(el));
 }
 
 function isSafeHttpOrLocalUrl(url: string): boolean {
@@ -1565,5 +1568,359 @@ export class WebViewInspectorService {
       count: requests.length,
       requests
     });
+  }
+
+  public async click(
+    args: TargetSelectorInput & { readonly selector: string }
+  ): Promise<Record<string, unknown>> {
+    const selector = args.selector.trim();
+    if (!selector) {
+      throw new ValidationError('Provide a non-empty CSS selector for webview_click.');
+    }
+    const target = await this.resolveTarget(args);
+
+    const script = `((sel) => {
+      let el;
+      try {
+        el = document.querySelector(sel);
+      } catch (err) {
+        return { selectorError: String(err && err.message ? err.message : err) };
+      }
+      if (!el) return { found: false };
+
+      if (typeof el.scrollIntoView === 'function') {
+        try {
+          el.scrollIntoView({ block: 'center', inline: 'center' });
+        } catch {
+          try { el.scrollIntoView(true); } catch {}
+        }
+      }
+      if (typeof el.focus === 'function') {
+        try {
+          el.focus({ preventScroll: true });
+        } catch {
+          try { el.focus(); } catch {}
+        }
+      }
+
+      const round = n => Math.round(n * 100) / 100;
+      const r = el.getBoundingClientRect();
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      const mouseInit = { bubbles: true, cancelable: true, view: window, clientX: cx, clientY: cy, button: 0 };
+
+      if (typeof PointerEvent === 'function') {
+        try {
+          el.dispatchEvent(new PointerEvent('pointerdown', { ...mouseInit, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+        } catch {}
+      }
+      el.dispatchEvent(new MouseEvent('mousedown', mouseInit));
+      if (typeof PointerEvent === 'function') {
+        try {
+          el.dispatchEvent(new PointerEvent('pointerup', { ...mouseInit, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+        } catch {}
+      }
+      el.dispatchEvent(new MouseEvent('mouseup', mouseInit));
+      if (typeof el.click === 'function') {
+        el.click();
+      } else {
+        el.dispatchEvent(new MouseEvent('click', mouseInit));
+      }
+
+      return {
+        found: true,
+        element: {
+          tag: el.tagName ? el.tagName.toLowerCase() : '',
+          id: el.id || '',
+          classes: Array.from(el.classList || []),
+          text: String(el.innerText ?? el.textContent ?? '').trim().slice(0, 200),
+          ...(typeof el.type === 'string' && el.type ? { type: el.type } : {}),
+          ...(typeof el.name === 'string' && el.name ? { name: el.name } : {}),
+          ...(typeof el.href === 'string' && el.href ? { href: el.href } : {}),
+          ...(typeof el.disabled === 'boolean' ? { disabled: el.disabled } : {}),
+          rect: {
+            x: round(r.x), y: round(r.y), width: round(r.width), height: round(r.height),
+            top: round(r.top), right: round(r.right), bottom: round(r.bottom), left: round(r.left)
+          }
+        }
+      };
+    })(${JSON.stringify(selector)})`;
+
+    const res = await target.sendCommand('Runtime.evaluate', {
+      expression: script,
+      returnByValue: true,
+      userGesture: true
+    });
+    if (res?.exceptionDetails) throw new ProtocolError(formatCdpException(res.exceptionDetails));
+    const val = res?.result?.value;
+    if (val?.selectorError) throw new ValidationError(`Invalid CSS selector "${selector}": ${val.selectorError}`);
+    if (!val?.found) throw new UiElementNotFoundError(`CSS selector "${selector}"`);
+
+    return capObjectResponse({
+      selector,
+      clicked: true,
+      element: normalizeElementSummary(val.element)
+    });
+  }
+
+  public async type(
+    args: TargetSelectorInput & {
+      readonly selector: string;
+      readonly text: string;
+      readonly clear?: boolean;
+      readonly submit?: boolean;
+    }
+  ): Promise<Record<string, unknown>> {
+    const selector = args.selector.trim();
+    if (!selector) {
+      throw new ValidationError('Provide a non-empty CSS selector for webview_type.');
+    }
+    const text = String(args.text ?? '');
+    const clear = args.clear !== false;
+    const submit = Boolean(args.submit);
+    const target = await this.resolveTarget(args);
+
+    const script = `((sel, txt, shouldClear, shouldSubmit) => {
+      let el;
+      try {
+        el = document.querySelector(sel);
+      } catch (err) {
+        return { selectorError: String(err && err.message ? err.message : err) };
+      }
+      if (!el) return { found: false };
+
+      let targetEl = el;
+      const isNativeField = node =>
+        (typeof HTMLInputElement !== 'undefined' && node instanceof HTMLInputElement) ||
+        (typeof HTMLTextAreaElement !== 'undefined' && node instanceof HTMLTextAreaElement) ||
+        (typeof HTMLSelectElement !== 'undefined' && node instanceof HTMLSelectElement);
+
+      if (!isNativeField(targetEl) && !targetEl.isContentEditable && targetEl.shadowRoot) {
+        const inner = targetEl.shadowRoot.querySelector('input, textarea, select, [contenteditable="true"], [contenteditable=""]');
+        if (inner) targetEl = inner;
+      }
+
+      const canSetValue = isNativeField(targetEl) || 'value' in targetEl;
+      if (!canSetValue && !targetEl.isContentEditable) {
+        return {
+          found: true,
+          unsupported: true,
+          tag: targetEl.tagName ? targetEl.tagName.toLowerCase() : ''
+        };
+      }
+
+      if (typeof targetEl.scrollIntoView === 'function') {
+        try {
+          targetEl.scrollIntoView({ block: 'center', inline: 'center' });
+        } catch {
+          try { targetEl.scrollIntoView(true); } catch {}
+        }
+      }
+      if (typeof targetEl.focus === 'function') {
+        try {
+          targetEl.focus({ preventScroll: true });
+        } catch {
+          try { targetEl.focus(); } catch {}
+        }
+      }
+
+      const dispatchInputEvents = inputData => {
+        if (typeof InputEvent === 'function') {
+          try {
+            targetEl.dispatchEvent(new InputEvent('input', {
+              bubbles: true,
+              cancelable: true,
+              data: inputData,
+              inputType: 'insertText'
+            }));
+          } catch {
+            targetEl.dispatchEvent(new Event('input', { bubbles: true, cancelable: true }));
+          }
+        } else {
+          targetEl.dispatchEvent(new Event('input', { bubbles: true, cancelable: true }));
+        }
+        targetEl.dispatchEvent(new Event('change', { bubbles: true, cancelable: true }));
+      };
+
+      let finalValueLength = 0;
+      if (targetEl.isContentEditable && !isNativeField(targetEl)) {
+        const prev = shouldClear ? '' : String(targetEl.textContent || '');
+        const nextVal = prev + txt;
+        targetEl.textContent = nextVal;
+        finalValueLength = nextVal.length;
+        dispatchInputEvents(txt);
+      } else {
+        const currentVal = String(targetEl.value ?? '');
+        const nextVal = shouldClear ? txt : currentVal + txt;
+        const proto =
+          typeof HTMLTextAreaElement !== 'undefined' && targetEl instanceof HTMLTextAreaElement
+            ? HTMLTextAreaElement.prototype
+            : typeof HTMLSelectElement !== 'undefined' && targetEl instanceof HTMLSelectElement
+              ? HTMLSelectElement.prototype
+              : typeof HTMLInputElement !== 'undefined' && targetEl instanceof HTMLInputElement
+                ? HTMLInputElement.prototype
+                : Object.getPrototypeOf(targetEl);
+        const desc = proto ? Object.getOwnPropertyDescriptor(proto, 'value') : undefined;
+        if (desc && typeof desc.set === 'function') {
+          desc.set.call(targetEl, nextVal);
+        } else {
+          targetEl.value = nextVal;
+        }
+        finalValueLength = String(targetEl.value ?? nextVal).length;
+        dispatchInputEvents(txt);
+      }
+
+      let formSubmitted = false;
+      if (shouldSubmit) {
+        const keyInit = {
+          key: 'Enter',
+          code: 'Enter',
+          keyCode: 13,
+          which: 13,
+          bubbles: true,
+          cancelable: true
+        };
+        const kdAllowed = targetEl.dispatchEvent(new KeyboardEvent('keydown', keyInit));
+        targetEl.dispatchEvent(new KeyboardEvent('keypress', keyInit));
+        targetEl.dispatchEvent(new KeyboardEvent('keyup', keyInit));
+        const form = targetEl.form || (typeof targetEl.closest === 'function' ? targetEl.closest('form') : null);
+        if (kdAllowed && form) {
+          try {
+            if (typeof form.requestSubmit === 'function') {
+              form.requestSubmit();
+            } else {
+              form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+            }
+            formSubmitted = true;
+          } catch {}
+        }
+      }
+
+      const round = n => Math.round(n * 100) / 100;
+      const r = targetEl.getBoundingClientRect ? targetEl.getBoundingClientRect() : null;
+      return {
+        found: true,
+        valueLength: finalValueLength,
+        formSubmitted,
+        element: {
+          tag: targetEl.tagName ? targetEl.tagName.toLowerCase() : '',
+          id: targetEl.id || '',
+          classes: Array.from(targetEl.classList || []),
+          ...(typeof targetEl.type === 'string' && targetEl.type ? { type: targetEl.type } : {}),
+          ...(typeof targetEl.name === 'string' && targetEl.name ? { name: targetEl.name } : {}),
+          isContentEditable: Boolean(targetEl.isContentEditable),
+          rect: r ? {
+            x: round(r.x), y: round(r.y), width: round(r.width), height: round(r.height),
+            top: round(r.top), right: round(r.right), bottom: round(r.bottom), left: round(r.left)
+          } : null
+        }
+      };
+    })(${JSON.stringify(selector)}, ${JSON.stringify(text)}, ${JSON.stringify(clear)}, ${JSON.stringify(submit)})`;
+
+    const res = await target.sendCommand('Runtime.evaluate', {
+      expression: script,
+      returnByValue: true,
+      userGesture: true
+    });
+    if (res?.exceptionDetails) throw new ProtocolError(formatCdpException(res.exceptionDetails));
+    const val = res?.result?.value;
+    if (val?.selectorError) throw new ValidationError(`Invalid CSS selector "${selector}": ${val.selectorError}`);
+    if (!val?.found) throw new UiElementNotFoundError(`CSS selector "${selector}"`);
+    if (val?.unsupported) {
+      throw new ValidationError(`Element matching "${selector}" (<${val.tag}>) is not a fillable input, textarea, select, or contentEditable element.`);
+    }
+
+    return capObjectResponse({
+      selector,
+      typed: true,
+      typedLength: text.length,
+      valueLength: typeof val.valueLength === 'number' ? val.valueLength : text.length,
+      cleared: clear,
+      submitted: submit,
+      ...(submit ? { formSubmitted: Boolean(val.formSubmitted) } : {}),
+      element: normalizeElementSummary(val.element)
+    });
+  }
+
+  public async waitFor(
+    args: TargetSelectorInput & {
+      readonly selector: string;
+      readonly timeoutMs?: number;
+      readonly visible?: boolean;
+      readonly pollIntervalMs?: number;
+      readonly assertActive?: () => void;
+    }
+  ): Promise<Record<string, unknown>> {
+    const selector = args.selector.trim();
+    if (!selector) {
+      throw new ValidationError('Provide a non-empty CSS selector for webview_wait_for.');
+    }
+    const timeoutMs = Math.min(60_000, Math.max(100, Math.round(args.timeoutMs ?? 10_000)));
+    const pollIntervalMs = Math.min(2_000, Math.max(50, Math.round(args.pollIntervalMs ?? 200)));
+    const requireVisible = args.visible !== false;
+    const target = await this.resolveTarget(args);
+
+    const probeScript = `((sel) => {
+      let el;
+      try {
+        el = document.querySelector(sel);
+      } catch (err) {
+        return { selectorError: String(err && err.message ? err.message : err) };
+      }
+      if (!el) return { found: false, visible: false };
+      const round = n => Math.round(n * 100) / 100;
+      const r = el.getBoundingClientRect();
+      const cs = window.getComputedStyle(el);
+      const visible =
+        cs.display !== 'none' &&
+        cs.visibility !== 'hidden' &&
+        cs.opacity !== '0' &&
+        (r.width > 0 || r.height > 0 || (typeof el.getClientRects === 'function' && el.getClientRects().length > 0));
+      return {
+        found: true,
+        visible,
+        element: {
+          tag: el.tagName ? el.tagName.toLowerCase() : '',
+          id: el.id || '',
+          classes: Array.from(el.classList || []),
+          text: String(el.innerText ?? el.textContent ?? '').trim().slice(0, 200),
+          rect: {
+            x: round(r.x), y: round(r.y), width: round(r.width), height: round(r.height),
+            top: round(r.top), right: round(r.right), bottom: round(r.bottom), left: round(r.left)
+          }
+        }
+      };
+    })(${JSON.stringify(selector)})`;
+
+    const startedAt = Date.now();
+    const deadline = startedAt + timeoutMs;
+
+    while (true) {
+      args.assertActive?.();
+      const res = await target.sendCommand('Runtime.evaluate', { expression: probeScript, returnByValue: true });
+      if (res?.exceptionDetails) throw new ProtocolError(formatCdpException(res.exceptionDetails));
+      const val = res?.result?.value;
+      if (val?.selectorError) {
+        throw new ValidationError(`Invalid CSS selector "${selector}": ${val.selectorError}`);
+      }
+      const isVisible = val?.visible !== false;
+      if (val?.found && (!requireVisible || isVisible)) {
+        return capObjectResponse({
+          selector,
+          found: true,
+          visible: Boolean(val?.visible ?? true),
+          elapsedMs: Date.now() - startedAt,
+          ...(val.element ? { element: normalizeElementSummary(val.element) } : {})
+        });
+      }
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        throw new UiElementNotFoundError(
+          `Timed out after ${timeoutMs}ms waiting for CSS selector "${selector}"${requireVisible ? ' to be visible' : ''}`,
+          { selector, timeoutMs, visible: requireVisible }
+        );
+      }
+      await new Promise(r => setTimeout(r, Math.min(pollIntervalMs, remaining)));
+    }
   }
 }

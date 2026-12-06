@@ -2,9 +2,9 @@ import React, { useMemo, useState } from 'react';
 import {
   Activity,
   Boxes,
-  Cable,
   CircleAlert,
   FolderOpen,
+  Square,
   Globe,
   MoreHorizontal,
   Play,
@@ -22,6 +22,51 @@ import { folderName, frameworkLabel, greeting, pluralize, projectName, projectPo
 import { FrameworkIcon } from '../../assets/FrameworkIcons';
 import { Badge, Button, CountUp, Dropdown, EmptyState, IconButton, StatusPill, TimeAgo, Uptime } from '../ui';
 import { RunButton, useProjectMenu } from '../projects/projectActions';
+import { CpuSparkline } from '../projects/CpuSparkline';
+import { ActivityEvent, useActivity } from '../../store/activity';
+
+const ACTIVITY_ICON: Record<ActivityEvent['kind'], React.ReactNode> = {
+  started: <Play size={13} />,
+  found: <Activity size={13} />,
+  stopped: <Square size={12} />,
+  crashed: <CircleAlert size={13} />,
+  shared: <Share2 size={13} />,
+  unshared: <Share2 size={13} />
+};
+
+/** Starts, stops, crashes and shares since Neemo opened. */
+const ActivityFeed: React.FC<{ names: Map<string, string>; onOpen: (id: string) => void }> = ({ names, onOpen }) => {
+  const events = useActivity();
+  return (
+    <section className="section">
+      <div className="section__header">
+        <h2 className="section__title">Activity</h2>
+        <span className="section__hint">Since Neemo opened</span>
+      </div>
+      <div className="card">
+        {events.length === 0 ? (
+          <p className="activity__empty subtle">Starts, stops, crashes and shared links show up here as they happen.</p>
+        ) : (
+          <ul className="activity">
+            {events.slice(0, 8).map(e => (
+              <li key={e.id}>
+                <button type="button" className="activity__item" onClick={() => onOpen(e.projectId)}>
+                  <span className={`activity__icon activity__icon--${e.kind}`}>{ACTIVITY_ICON[e.kind]}</span>
+                  <span className="grow truncate">
+                    <strong>{names.get(e.projectId) ?? 'A project'}</strong> {e.text}
+                  </span>
+                  <span className="subtle activity__time">
+                    <TimeAgo ts={e.at} />
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+};
 
 const RunningRow = React.memo(function RunningRow({ project, browserOpen }: { project: ProjectMetadata; browserOpen: boolean }) {
   const { openProject, openInBrowser } = useHubActions();
@@ -61,7 +106,8 @@ const RunningRow = React.memo(function RunningRow({ project, browserOpen }: { pr
           </div>
         </div>
       </div>
-      <div className="row" style={{ gap: 6 }} onClick={e => e.stopPropagation()}>
+      <div className="row" style={{ gap: 12 }} onClick={e => e.stopPropagation()}>
+        {project.status === 'running' && <CpuSparkline projectId={project.id} compact />}
         <Button size="sm" variant="secondary" icon={<Globe size={14} />} onClick={() => openInBrowser(project)}>
           Open
         </Button>
@@ -84,7 +130,7 @@ const RunningRow = React.memo(function RunningRow({ project, browserOpen }: { pr
 });
 
 export const OverviewView: React.FC = () => {
-  const { projects, settings, portForwards, browserSessions, navigate, openProject, scanProjects, selectDirectory, isScanning, openInBrowser } =
+  const { projects, settings, portForwards, browserSessions, navigate, openProject, scanProjects, selectDirectory, isScanning, openInBrowser, stopProject } =
     useProjectHub();
 
   // The hero glow drifts only when the Overview opens in a window you're looking at (see .hero__glow--drift).
@@ -98,6 +144,7 @@ export const OverviewView: React.FC = () => {
       .slice(0, 6);
   }, [projects]);
 
+  const names = useMemo(() => new Map(projects.map(p => [p.id, projectName(p)])), [projects]);
   const workspace = settings?.activeRootDirectory;
 
   if (projects.length === 0) {
@@ -141,10 +188,12 @@ export const OverviewView: React.FC = () => {
       <div className="page__header hero">
         <span className={`hero__glow${heroDrift ? ' hero__glow--drift' : ''}`} aria-hidden="true" />
         <div>
-          <h1 className="page__title">{greeting()}</h1>
+          <div className="hero__eyebrow">{greeting()}</div>
+          <h1 className="page__title">{live.length ? `${pluralize(live.length, 'server')} running` : 'Nothing running'}</h1>
           <p className="page__subtitle">
             {pluralize(projects.length, 'project')} in {workspace ? folderName(workspace) : 'your workspace'}
-            {live.length > 0 ? ` · ${live.length} running` : ' · nothing running'}
+            {crashed.length > 0 && ` · ${crashed.length} ${crashed.length === 1 ? 'needs' : 'need'} attention`}
+            {portForwards.length > 0 && ` · ${pluralize(portForwards.length, 'shared link')}`}
           </p>
         </div>
         <div className="page__actions">
@@ -156,6 +205,24 @@ export const OverviewView: React.FC = () => {
           </Button>
         </div>
       </div>
+
+      {crashed.map(p => (
+        <div key={p.id} className="attention" role="alert">
+          <span className="attention__icon">
+            <CircleAlert size={17} />
+          </span>
+          <div className="grow" style={{ minWidth: 0 }}>
+            <div className="attention__title">{projectName(p)} crashed</div>
+            <div className="subtle truncate" style={{ fontSize: 'var(--text-xs)' }}>
+              {p.errorMessage || 'The process exited unexpectedly'}
+            </div>
+          </div>
+          <Button size="sm" variant="ghost" icon={<ScrollText size={14} />} onClick={() => openProject(p.id, 'terminal')}>
+            View output
+          </Button>
+          <RunButton project={p} />
+        </div>
+      ))}
 
       <div className="stats">
         <button type="button" className="stat" onClick={() => navigate({ name: 'projects' })}>
@@ -170,14 +237,7 @@ export const OverviewView: React.FC = () => {
             <Zap size={14} /> Running
           </span>
           <span className="stat__value"><CountUp value={live.length} /></span>
-          <span className="stat__hint">{live.length ? 'dev servers online' : 'start one below'}</span>
-        </button>
-        <button type="button" className="stat" onClick={() => navigate({ name: 'ports' })}>
-          <span className="stat__label">
-            <Cable size={14} /> Ports in use
-          </span>
-          <span className="stat__value"><CountUp value={live.length} /></span>
-          <span className="stat__hint mono">{live.map(p => `:${projectPort(p)}`).slice(0, 4).join('  ') || 'all free'}</span>
+          <span className={`stat__hint${live.length ? ' mono' : ''}`}>{live.map(p => `:${projectPort(p)}`).slice(0, 4).join('  ') || 'start one below'}</span>
         </button>
         <div className="stat">
           <span className="stat__label">
@@ -193,21 +253,17 @@ export const OverviewView: React.FC = () => {
           <span className="stat__value"><CountUp value={portForwards.length} /></span>
           <span className="stat__hint">{portForwards.length ? 'LAN or tunnel links' : 'share on LAN or a tunnel'}</span>
         </button>
-        {crashed.length > 0 && (
-          <button type="button" className="stat stat--danger" onClick={() => navigate({ name: 'projects', filter: 'error' })}>
-            <span className="stat__label">
-              <CircleAlert size={14} /> Crashed
-            </span>
-            <span className="stat__value"><CountUp value={crashed.length} /></span>
-            <span className="stat__hint">needs attention</span>
-          </button>
-        )}
       </div>
 
       <section className="section">
         <div className="section__header">
           <h2 className="section__title">Running now</h2>
           <span className="section__hint">Live dev servers and their browsers</span>
+          {live.length > 1 && (
+            <Button className="section__end" size="sm" variant="ghost" icon={<Square size={13} />} onClick={() => live.forEach(p => p.status !== 'stopping' && stopProject(p.id))}>
+              Stop all
+            </Button>
+          )}
         </div>
         <div className="card">
           {live.length === 0 ? (
@@ -222,40 +278,7 @@ export const OverviewView: React.FC = () => {
         </div>
       </section>
 
-      {crashed.length > 0 && (
-        <section className="section">
-          <div className="section__header">
-            <h2 className="section__title">Needs attention</h2>
-          </div>
-          <div className="card">
-            {crashed.map(p => (
-              <div key={p.id} className="running-row" onClick={() => openProject(p.id, 'terminal')}>
-                <div className="row" style={{ gap: 12, minWidth: 0 }}>
-                  <span className="fw-tile">
-                    <FrameworkIcon framework={p.framework} size={20} />
-                  </span>
-                  <div className="grow">
-                    <div className="row" style={{ gap: 8 }}>
-                      <span style={{ fontWeight: 600 }}>{projectName(p)}</span>
-                      <StatusPill status="error" />
-                    </div>
-                    <div className="subtle truncate" style={{ fontSize: 'var(--text-xs)', marginTop: 3 }}>
-                      {p.errorMessage || 'The process exited unexpectedly'}
-                    </div>
-                  </div>
-                </div>
-                <div className="row" style={{ gap: 6 }} onClick={e => e.stopPropagation()}>
-                  <Button size="sm" variant="ghost" icon={<ScrollText size={14} />} onClick={() => openProject(p.id, 'terminal')}>
-                    View output
-                  </Button>
-                  <RunButton project={p} />
-                </div>
-                <span />
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+      <ActivityFeed names={names} onOpen={openProject} />
 
       {quick.length > 0 && (
         <section className="section">

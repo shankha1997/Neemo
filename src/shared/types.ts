@@ -204,6 +204,10 @@ export interface AppSettings {
   rootDirectories: string[];
   activeRootDirectory: string;
   theme: 'dark' | 'light' | 'system';
+  /** Solid panels instead of glass (app window only) */
+  reduceTransparency?: boolean;
+  /** Accent colour id from shared/accents.ts (app window only); unset = Sushi red */
+  accent?: string;
   autoScanOnStartup: boolean;
   maxScanDepth: number;
   portRangeStart: number;
@@ -215,6 +219,8 @@ export interface AppSettings {
   mcpEnabled?: boolean;
   mcpPort?: number;
   mcpBearerToken?: string;
+  /** Automatically sync user-global MCP configs & instructions for supported AI tools. */
+  mcpAutoConfigureClients?: boolean;
   /** Always allow read-only MCP tools without prompting (enabled by default). */
   mcpAlwaysAllowReadOnly?: boolean;
   /** Per-tool allow list (e.g. 'manage_app:launch', 'manage_app:force_stop', 'webview_eval'). */
@@ -497,4 +503,96 @@ export interface DeviceRunState {
   startedAt: number;
   endedAt?: number;
   error?: string;
+}
+
+/** Persisted USB reverse-tethering session (saved before setting http_proxy for crash recovery). */
+export interface ReverseTetherPersistedSession {
+  deviceId: string;
+  port: number;
+  /** Original `settings get global http_proxy` value before Neemo changed it (`null` if unset). */
+  previousProxy: string | null;
+  startedAt: number;
+}
+
+export interface ReverseTetherDeviceSession extends ReverseTetherPersistedSession {
+  deviceName?: string;
+  /** Live `settings get global http_proxy` currently observed on the device. */
+  currentDeviceProxy?: string | null;
+}
+
+export interface ReverseTetherStartResult {
+  deviceId: string;
+  port: number;
+  previousProxy: string | null;
+}
+
+export interface ReverseTetherStopResult {
+  success: boolean;
+  deviceId: string;
+  stopped: boolean;
+  restoredProxy: string | null;
+  proxyStopped: boolean;
+  pendingCleanup?: boolean;
+  message?: string;
+}
+
+export interface ReverseTetherActionResult {
+  success: boolean;
+  deviceId: string;
+  port?: number;
+  previousProxy?: string | null;
+  stopped?: boolean;
+  restoredProxy?: string | null;
+  proxyStopped?: boolean;
+  pendingCleanup?: boolean;
+  message?: string;
+  error?: string;
+}
+
+export interface ReverseTetherStatus {
+  running: boolean;
+  host: '127.0.0.1';
+  port: number | null;
+  activeConnections: number;
+  totalConnections: number;
+  bytesUp: number;
+  bytesDown: number;
+  totalBytes: number;
+  activeDevices: ReverseTetherDeviceSession[];
+  pendingRecovery: ReverseTetherPersistedSession[];
+  lastError?: string;
+  limits: readonly string[];
+  /** Populated when queried for a specific `deviceId`. */
+  deviceId?: string;
+  active?: boolean;
+  currentProxy?: string | null;
+  previousProxy?: string | null;
+}
+
+/** One project's resource use at one moment (its whole process tree). */
+export interface ProjectResourceSample {
+  /** Share of the whole machine's CPU (all cores = 100), like Task Manager. */
+  cpuPercent: number;
+  /** Working set (RAM in use). */
+  memoryBytes: number;
+  /** Private bytes (memory committed only to these processes). */
+  privateBytes: number;
+  /** I/O read / write rate (bytes per second; Windows counts file, network and device I/O). */
+  readBps: number;
+  writeBps: number;
+  /** I/O read / written since the processes started. */
+  readTotal: number;
+  writeTotal: number;
+  processCount: number;
+}
+
+/** Pushed on `event:resource-sample` while a window watches resources. */
+export interface ResourceSnapshot {
+  at: number;
+  intervalMs: number;
+  cores: number;
+  totalMemBytes: number;
+  usedMemBytes: number;
+  systemCpuPercent: number;
+  projects: Record<string, ProjectResourceSample>;
 }

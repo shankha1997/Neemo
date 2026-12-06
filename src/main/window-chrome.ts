@@ -12,7 +12,7 @@ export type WindowKind = 'app' | 'browser';
 
 /** Colour behind each window's top bar (`--chrome` / `--bg-elevated` in tokens.css). */
 const BACKGROUND: Record<WindowKind, { light: string; dark: string }> = {
-  app: { light: '#f3f3f3', dark: '#0e0e0e' },
+  app: { light: '#eef0f8', dark: '#08080f' },
   browser: { light: '#ffffff', dark: '#1c1c1c' }
 };
 

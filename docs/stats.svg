@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 150" width="1280" height="150" role="img" aria-labelledby="t d">
   <title id="t">Neemo in numbers</title>
-  <desc id="d">Four figures: 15 or more frameworks detected, mirroring at up to 120 frames per second, 29 MCP tools for AI agents, and zero accounts or telemetry.</desc>
+  <desc id="d">Four figures: 15 or more frameworks detected, mirroring at up to 120 frames per second, 54 MCP tools for AI agents, and zero accounts or telemetry.</desc>
   <defs>
     <linearGradient id="sweep" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0" stop-color="#ffffff" stop-opacity="0"/>
@@ -41,7 +41,7 @@
     <rect width="296" height="150" rx="20" fill="#141414"/>
     <rect width="296" height="150" rx="20" fill="#ef4f5f" fill-opacity="0.1" stroke="#ff7e8b" stroke-opacity="0.45"/>
     <g clip-path="url(#c1)"><rect x="0" y="0" width="120" height="150" fill="url(#sweep)" opacity="0.08" class="shine s3"/></g>
-    <text x="28" y="72" class="big" fill="#ffb3bb">29</text>
+    <text x="28" y="72" class="big" fill="#ffb3bb">54</text>
     <text x="28" y="102" class="cap">MCP tools for your AI agent</text>
     <rect x="28" y="118" width="120" height="4" rx="2" fill="#ff7e8b" class="grow" style="animation-delay:2.5s"/>
   </g>

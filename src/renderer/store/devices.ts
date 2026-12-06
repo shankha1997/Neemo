@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { DeviceRunState, DeviceSnapshot } from '../../shared/types';
+import { DeviceRunState, DeviceSnapshot, ProjectMetadata, StartProjectResult } from '../../shared/types';
 
 /**
  * Android devices (adb) and device builds for mobile projects.
@@ -104,6 +104,45 @@ export function useDeviceRun(projectId: string): DeviceRunState | undefined {
     },
     () => runs.get(projectId)
   );
+}
+
+// ------------------------------------------------------------------ "Run on device" picker
+
+let pickerProjectId: string | null = null;
+const pickerListeners = new Set<Listener>();
+
+function setPicker(id: string | null): void {
+  pickerProjectId = id;
+  for (const l of pickerListeners) l();
+}
+
+/** Opens the device picker (mounted once in App) for a mobile project. */
+export const openDevicePicker = (projectId: string): void => setPicker(projectId);
+export const closeDevicePicker = (): void => setPicker(null);
+
+export function useDevicePicker(): string | null {
+  return useSyncExternalStore(
+    l => {
+      pickerListeners.add(l);
+      return () => pickerListeners.delete(l);
+    },
+    () => pickerProjectId
+  );
+}
+
+/** React Native loads its JavaScript from Metro, so start it first; then build + install on the device. */
+export async function runProjectOnDevice(
+  project: ProjectMetadata,
+  serial: string,
+  startProject: (id: string) => Promise<StartProjectResult>,
+  toast: (msg: string, tone: 'error') => void
+): Promise<void> {
+  if (project.framework === 'react-native' && project.status !== 'running' && project.status !== 'starting') {
+    const started = await startProject(project.id);
+    if (!started.success) return;
+  }
+  const res = await window.projectHubAPI.runOnDevice(project.id, serial);
+  if (!res.success) toast(res.error || 'Could not run on the device', 'error');
 }
 
 export function dismissDeviceRun(projectId: string): void {

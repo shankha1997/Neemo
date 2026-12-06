@@ -35,9 +35,9 @@ $cMuted = Rgb 169 173 184
 $cSubtle = Rgb 118 123 135
 $cInk = Rgb 22 24 29
 
-# Fonts: bundled DM Sans (falls back to Segoe UI)
+# Fonts: bundled Google Sans Flex (falls back to Segoe UI)
 $fonts = New-Object System.Drawing.Text.PrivateFontCollection
-foreach ($f in 'DMSans-Regular.ttf', 'DMSans-Medium.ttf', 'DMSans-Bold.ttf') {
+foreach ($f in 'GoogleSansFlex-Regular.ttf', 'GoogleSansFlex-Medium.ttf', 'GoogleSansFlex-Bold.ttf') {
   $p = Join-Path $fontsDir $f
   if (Test-Path $p) { $fonts.AddFontFile($p) }
 }

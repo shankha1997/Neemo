@@ -7,7 +7,7 @@ import { Button, IconButton, SearchInput, Segmented } from '../ui';
 
 type StreamFilter = 'all' | 'errors' | 'system';
 
-function highlight(text: string, query: string): React.ReactNode {
+export function highlight(text: string, query: string): React.ReactNode {
   if (!query) return text;
   const lower = text.toLowerCase();
   const q = query.toLowerCase();

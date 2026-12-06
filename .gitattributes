@@ -12,3 +12,6 @@
 *.bmp binary
 *.ttf binary
 *.exe binary
+
+# Node scripts with a #! line must stay LF: Vite/Vitest fails to import them with CRLF
+*.mjs text eol=lf

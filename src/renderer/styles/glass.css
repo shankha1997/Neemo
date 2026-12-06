@@ -1,0 +1,224 @@
+/* ======================================================================
+   Glass theme (app window only — the Neemo browser keeps tokens.css as is).
+   Imported after app.css by renderer/main.tsx, so equal-specificity rules here win.
+
+   The window shows a fixed aurora; the sidebar, content panel and cards are
+   translucent tints over it. Panels lying on the aurora get NO backdrop-filter:
+   blurring a smooth gradient looks identical to the gradient and would cost a
+   blur pass on every repaint. Blur is kept for what floats over real content
+   (dialogs, the palette, menus, sticky table heads).
+   ====================================================================== */
+
+:root {
+  --chrome: #08080f;
+  --aurora:
+    radial-gradient(60% 55% at 6% 0%, var(--accent-aurora, rgba(239, 79, 95, 0.42)), transparent 70%),
+    radial-gradient(55% 55% at 100% 6%, var(--accent-aurora-2, rgba(124, 58, 237, 0.38)), transparent 70%),
+    radial-gradient(55% 50% at 74% 112%, rgba(18, 162, 171, 0.34), transparent 70%),
+    radial-gradient(45% 40% at 24% 104%, rgba(245, 158, 11, 0.16), transparent 70%), #08080f;
+
+  --bg: rgba(255, 255, 255, 0.035);
+  --bg-sunken: rgba(0, 0, 0, 0.24);
+  --bg-elevated: rgba(24, 22, 36, 0.94); /* popovers: readable even where they get no blur */
+  --glass-solid: #121220; /* opaque cover for panels that slide over other content */
+  --surface: rgba(255, 255, 255, 0.06);
+  --surface-hover: rgba(255, 255, 255, 0.09);
+  --surface-2: rgba(255, 255, 255, 0.085);
+  --surface-3: rgba(255, 255, 255, 0.14);
+  --neutral-soft: rgba(255, 255, 255, 0.08);
+  --overlay: rgba(4, 4, 12, 0.55);
+
+  --border: rgba(255, 255, 255, 0.1);
+  --border-strong: rgba(255, 255, 255, 0.18);
+
+  --text: #ffffff;
+  --text-2: rgba(255, 255, 255, 0.7);
+  --text-3: rgba(255, 255, 255, 0.5);
+
+  --accent-gradient: linear-gradient(135deg, #ff7482 0%, #e23744 100%);
+  --accent-glow: rgba(239, 79, 95, 0.4); /* a colour: app.css builds shadows from it */
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --glass-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+  --glass-blur: blur(22px) saturate(160%);
+  --terminal-bg: rgba(0, 0, 0, 0.32);
+}
+
+:root[data-theme='light'] {
+  --chrome: #eef0f8;
+  --aurora:
+    radial-gradient(60% 55% at 6% 0%, var(--accent-aurora, rgba(255, 126, 139, 0.38)), transparent 70%),
+    radial-gradient(55% 55% at 100% 6%, var(--accent-aurora-2, rgba(167, 139, 250, 0.36)), transparent 70%),
+    radial-gradient(55% 50% at 74% 112%, rgba(45, 212, 191, 0.3), transparent 70%),
+    radial-gradient(45% 40% at 24% 104%, rgba(251, 191, 36, 0.2), transparent 70%), #eef0f8;
+
+  --bg: rgba(255, 255, 255, 0.45);
+  --bg-sunken: rgba(255, 255, 255, 0.5);
+  --bg-elevated: rgba(255, 255, 255, 0.94);
+  --glass-solid: #f7f7fc;
+  --surface: rgba(255, 255, 255, 0.62);
+  --surface-hover: rgba(255, 255, 255, 0.78);
+  --surface-2: rgba(28, 28, 60, 0.05); /* a dark tint: a white one vanishes on white cards (inputs, chips) */
+  --surface-3: rgba(28, 28, 50, 0.1);
+  --neutral-soft: rgba(28, 28, 50, 0.06);
+  --overlay: rgba(28, 28, 50, 0.3);
+
+  --border: rgba(28, 28, 60, 0.09);
+  --border-strong: rgba(28, 28, 60, 0.16);
+
+  --accent-glow: rgba(226, 55, 68, 0.28);
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --glass-shadow: 0 10px 34px rgba(40, 40, 90, 0.1);
+  --terminal-bg: rgba(18, 18, 30, 0.9);
+}
+:where(:root[data-theme='light']) .input,
+:where(:root[data-theme='light']) .select,
+:where(:root[data-theme='light']) .textarea { /* :where keeps :focus borders winning */
+  border-color: var(--border);
+}
+
+/* ---------- Shell ---------- */
+
+body,
+.app {
+  background: var(--aurora);
+  background-attachment: fixed;
+}
+.app {
+  padding: 0 10px 10px;
+  column-gap: 10px;
+}
+
+.sidebar,
+.content {
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--bg);
+  box-shadow: var(--glass-edge), var(--glass-shadow);
+}
+.sidebar {
+  margin-top: 10px;
+  overflow: hidden;
+}
+/* The brand row stays the window's grab handle, now inside the panel. */
+.sidebar__brand {
+  height: 56px;
+}
+.content {
+  margin: 0;
+}
+.topbar {
+  padding-left: 4px;
+}
+
+.brand-mark {
+  background: var(--surface-2);
+  box-shadow: var(--glass-edge);
+}
+.brand-name {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.nav__indicator {
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: var(--glass-edge);
+}
+:root[data-theme='light'] .nav__indicator {
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: var(--glass-edge), 0 2px 8px rgba(40, 40, 90, 0.08);
+}
+.nav__indicator::before {
+  background: var(--accent-gradient);
+  box-shadow: 0 0 10px var(--accent-glow);
+}
+
+.workspace-card {
+  background: var(--surface);
+  box-shadow: var(--glass-edge);
+}
+
+/* ---------- Surfaces ---------- */
+
+.card,
+.hero {
+  box-shadow: var(--glass-edge);
+}
+
+.dialog,
+.palette {
+  background: color-mix(in srgb, var(--bg-elevated) 82%, transparent);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-edge), 0 24px 70px rgba(0, 0, 0, 0.45);
+}
+
+.table th {
+  background: color-mix(in srgb, var(--glass-solid) 72%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+.sticky-actions {
+  background: linear-gradient(to top, var(--glass-solid) 60%, transparent);
+}
+/* These slide over other content or fill the window: keep them opaque. */
+.net__detail,
+.onboarding {
+  background: var(--glass-solid);
+}
+
+/* Primary buttons glow a little on the dark glass. */
+.btn--primary {
+  box-shadow: 0 8px 24px var(--accent-glow);
+}
+
+/* Display font for titles and big numbers. */
+.page__title,
+.hero .page__title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* ---------- Reduce transparency (Settings › Appearance) ----------
+   Back to solid panels on a plain window colour; no blur anywhere. */
+:root[data-transparency='reduced'] {
+  --aurora: #0e0e14;
+  --bg: #15151d;
+  --bg-sunken: #101016;
+  --bg-elevated: #1c1c26;
+  --surface: #1c1c26;
+  --surface-hover: #22222e;
+  --surface-2: #272733;
+  --surface-3: #363644;
+  --border: #2a2a36;
+  --border-strong: #3d3d4a;
+  --text-2: #b8b8c2;
+  --text-3: #8a8a96;
+  --terminal-bg: #0c0c10;
+}
+:root[data-transparency='reduced'][data-theme='light'] {
+  --aurora: #f3f3f6;
+  --bg: #ffffff;
+  --bg-sunken: #f4f4f7;
+  --bg-elevated: #ffffff;
+  --surface: #ffffff;
+  --surface-hover: #f7f7fa;
+  --surface-2: #f1f1f5;
+  --surface-3: #e2e2e8;
+  --border: #e8e8ee;
+  --border-strong: #d6d6de;
+  --text-2: #3f3f4a;
+  --text-3: #6e6e78;
+  --terminal-bg: #141418;
+}
+:root[data-transparency='reduced'] :is(.dialog, .palette, .menu, .toast, .table th) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: var(--bg-elevated);
+}
+:root[data-transparency='reduced'] .table th {
+  background: var(--surface);
+}
+:root[data-transparency='reduced'] .hero__glow {
+  display: none;
+}

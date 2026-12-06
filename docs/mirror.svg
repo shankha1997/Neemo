@@ -117,7 +117,7 @@
         <text x="108" y="473" fill="#a8a8a8" font-size="13.5">Opus audio to your PC, filtered logcat, quick shell commands, pop-out window.</text>
       </g>
     </g>
-    <text x="60" y="530" font-size="13" fill="#8a8a8a" class="rise d6">The physical screen stays on while you mirror · Devices tab of any mobile project</text>
+    <text x="60" y="530" font-size="13" fill="#8a8a8a" class="rise d6">The physical screen stays on while you mirror · Devices page, or pop it out</text>
 
     <!-- ================= right: mirror panel ================= -->
     <g transform="translate(700 40)">
