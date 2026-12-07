@@ -1,6 +1,6 @@
 {
   "name": "neemo",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "private": true,
   "description": "A desktop control centre for every dev project on your machine: find, start and stop them, manage ports, share them on your LAN or the internet, and debug them in a built-in browser with network capture.",
   "main": "dist-electron/main/index.js",

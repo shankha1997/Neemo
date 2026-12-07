@@ -116,7 +116,7 @@ export const PortsView: React.FC = () => {
             </span>
           </div>
         )}
-        <div className="card" style={{ overflow: 'hidden' }}>
+        <div className="card table-wrap">
           {listeners && rows.length === 0 ? (
             <EmptyState icon={<Plug size={22} />} title={q ? 'No matching ports' : 'Nothing listening'} text={q ? 'Try another port, program or project name.' : 'No dev servers or other programs are listening right now.'} />
           ) : (
@@ -195,7 +195,7 @@ export const PortsView: React.FC = () => {
           <h2 className="section__title">Project ports</h2>
           <span className="section__hint">The port each project starts on</span>
         </div>
-        <div className="card" style={{ overflow: 'hidden' }}>
+        <div className="card table-wrap">
           {sortedAll.length === 0 ? (
             <EmptyState title="No projects yet" />
           ) : (
