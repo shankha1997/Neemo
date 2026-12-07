@@ -17,6 +17,8 @@ jobs:
   release:
     name: Build and publish installers
     runs-on: windows-latest
+    env:
+      SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -46,12 +48,42 @@ jobs:
         run: npm run build && npx electron-builder --win msi nsis --publish never
 
       - if: steps.version.outputs.exists == 'false'
+        name: Collect installers
+        shell: bash
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          mkdir -p installers
+          cp "release/Neemo/${TAG#v}"/*.msi "release/Neemo/${TAG#v}"/*.exe installers/
+
+      # SignPath (Authenticode, free for open source). Skipped until the SIGNPATH_API_TOKEN
+      # secret exists, so releases keep working (unsigned) before the project is approved.
+      - if: steps.version.outputs.exists == 'false' && env.SIGNPATH_API_TOKEN != ''
+        name: Upload unsigned installers
+        id: unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-installers
+          path: installers/*
+      - if: steps.version.outputs.exists == 'false' && env.SIGNPATH_API_TOKEN != ''
+        name: Sign installers with SignPath
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'Neemo' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+
+      - if: steps.version.outputs.exists == 'false'
         name: Create GitHub release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
         run: |
-          dir="release/Neemo/${TAG#v}"
+          dir=installers; [ -d signed ] && dir=signed
           gh release create "$TAG" "$dir"/*.msi "$dir"/*.exe \
             --target "$GITHUB_SHA" --title "Neemo $TAG" --generate-notes
