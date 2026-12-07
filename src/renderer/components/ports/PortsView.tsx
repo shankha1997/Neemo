@@ -71,7 +71,7 @@ export const PortsView: React.FC = () => {
     return fwd ? (
       <span className="row" style={{ gap: 6 }}>
         <Badge tone="success">{fwd.mode === 'public' ? 'Public' : fwd.mode === 'lan' ? 'LAN' : 'Local'}</Badge>
-        <span className="mono truncate" style={{ maxWidth: 220, fontSize: 'var(--text-xs)' }} title={url}>
+        <span className="mono truncate" style={{ maxWidth: 150, fontSize: 'var(--text-xs)' }} title={url}>
           {url}
         </span>
         <CopyButton size="xs" text={url} label="Copy link" />
@@ -151,7 +151,9 @@ export const PortsView: React.FC = () => {
                             <span className="fw-tile fw-tile--sm">
                               <FrameworkIcon framework={p.framework} size={15} />
                             </span>
-                            <span style={{ fontWeight: 600 }}>{projectName(p)}</span>
+                            <span className="truncate" style={{ fontWeight: 600, maxWidth: 180 }} title={projectName(p)}>
+                              {projectName(p)}
+                            </span>
                             <StatusPill status={p.status} />
                           </button>
                         ) : wanted ? (
