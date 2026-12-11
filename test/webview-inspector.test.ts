@@ -22,6 +22,8 @@ import {
 } from '../src/main/services/mcp/output-limiter';
 import {
   WebViewInspectorService,
+  agentActivityText,
+  agentGlideMs,
   type DesktopBrowserTarget,
   type WebViewAdbDriver
 } from '../src/main/services/mcp/webview-inspector';
@@ -816,5 +818,95 @@ describe('WebViewInspectorService target discovery, forward reuse, eval timeouts
 
     const cons = await inspector.getConsole({ projectId: 'proj-web' });
     expect((cons['entries'] as any[])[0]!.text).toBe('boom');
+  });
+});
+
+describe('agent cursor on the desktop browser', () => {
+  it('points at the element centre before clicking, and a pointer failure never fails the click', async () => {
+    const calls: string[] = [];
+    const desktopTarget: DesktopBrowserTarget = {
+      projectId: 'proj-web',
+      sendCommand: (async (_method: string, params?: Record<string, unknown>) => {
+        const expr = String(params?.['expression'] ?? '');
+        if (expr.includes('dispatchEvent')) {
+          calls.push('click');
+          return { result: { value: { found: true, element: { tag: 'button', id: 'go', classes: [], text: 'Go', rect: null } } } };
+        }
+        calls.push('locate');
+        return { result: { value: { x: 50, y: 70, label: 'Go', secret: false } } };
+      }) as DesktopBrowserTarget['sendCommand'],
+      onCdpEvent: () => () => undefined,
+      getConsoleLogs: () => [],
+      getNetworkRequests: () => [],
+      getNetworkDetails: async () => null,
+      getUrl: () => 'http://localhost:3000/',
+      pointAt: async ({ x, y, action, agent, message }) => {
+        calls.push(`point ${x},${y} ${action} ${agent} ${message}`);
+        throw new Error('window gone');
+      }
+    };
+    const inspector = new WebViewInspectorService({
+      adb: {} as WebViewAdbDriver,
+      desktop: { getTarget: async () => desktopTarget }
+    });
+
+    await expect(inspector.click({ projectId: 'proj-web', selector: '#go', agentName: 'claude-code' })).resolves.toMatchObject({ clicked: true });
+    expect(calls).toEqual(['locate', 'point 50,70 click claude-code Clicking “Go”', 'click']);
+  });
+});
+
+describe('agentActivityText (agent cursor bubble)', () => {
+  it('prefers the agent intent, else describes the action and element, and never shows secret input', () => {
+    expect(agentActivityText({ action: 'click', intent: '  Opening   settings ', label: 'Gear' })).toBe('Opening settings');
+    expect(agentActivityText({ action: 'click', label: 'Sign in' })).toBe('Clicking “Sign in”');
+    expect(agentActivityText({ action: 'click' })).toBe('Clicking');
+    expect(agentActivityText({ action: 'type', label: 'Email', text: 'alice@example.com' })).toBe('Typing “alice@example.com” into Email');
+    expect(agentActivityText({ action: 'type', label: 'Password', text: 'hunter2', secret: true })).toBe('Typing •••••• into Password');
+    expect(agentActivityText({ action: 'type', label: 'Notes', text: 'x'.repeat(50) })).toBe(`Typing “${'x'.repeat(29)}…” into Notes`);
+    expect(agentActivityText({ action: 'click', intent: 'y'.repeat(100) })).toHaveLength(80);
+  });
+});
+
+describe('agent cursor for every browser action', () => {
+  it('describes navigate, eval and reload, with the agent intent still winning', () => {
+    expect(agentActivityText({ action: 'navigate', label: '/settings' })).toBe('Opening /settings');
+    expect(agentActivityText({ action: 'navigate' })).toBe('Opening a page');
+    expect(agentActivityText({ action: 'eval' })).toBe('Running a script on the page');
+    expect(agentActivityText({ action: 'eval', intent: 'Reading the cart total' })).toBe('Reading the cart total');
+    expect(agentActivityText({ action: 'reload' })).toBe('Reloading the page');
+  });
+
+  it('glides short hops quickly and caps long ones', () => {
+    expect(agentGlideMs(undefined, 500, 500)).toBe(160);
+    expect(agentGlideMs({ x: 100, y: 100 }, 100, 100)).toBe(160);
+    expect(agentGlideMs({ x: 0, y: 0 }, 300, 400)).toBe(335); // 500 px
+    expect(agentGlideMs({ x: 0, y: 0 }, 2000, 0)).toBe(420);
+  });
+
+  it('shows the cursor before navigate and eval run on the desktop browser', async () => {
+    const calls: string[] = [];
+    const desktopTarget: DesktopBrowserTarget = {
+      projectId: 'proj-web',
+      sendCommand: (async (method: string) => {
+        calls.push(method);
+        if (method === 'Page.navigate') return { frameId: 'f' };
+        return { result: { value: 42 } };
+      }) as DesktopBrowserTarget['sendCommand'],
+      onCdpEvent: listener => { setTimeout(() => listener('Page.loadEventFired', {}), 5); return () => undefined; },
+      getConsoleLogs: () => [],
+      getNetworkRequests: () => [],
+      getNetworkDetails: async () => null,
+      getUrl: () => 'http://localhost:3000/',
+      pointAt: async ({ x, action, agent, message }) => { calls.push(`point ${action} ${agent} ${message} x=${x}`); }
+    };
+    const inspector = new WebViewInspectorService({ adb: {} as WebViewAdbDriver, desktop: { getTarget: async () => desktopTarget } });
+
+    await inspector.eval({ projectId: 'proj-web', expression: '1+1', agentName: 'claude-code' });
+    await inspector.navigate({ projectId: 'proj-web', url: 'http://localhost:3000/about', agentName: 'claude-code' });
+    expect(calls.filter(c => c.startsWith('point'))).toEqual([
+      'point eval claude-code Running a script on the page x=undefined',
+      'point navigate claude-code Opening http://localhost:3000/about x=undefined'
+    ]);
+    expect(calls.indexOf('point eval claude-code Running a script on the page x=undefined')).toBeLessThan(calls.indexOf('Runtime.evaluate'));
   });
 });

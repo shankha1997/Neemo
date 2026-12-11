@@ -40,7 +40,7 @@ import {
 import { McpProtocolHandler } from './mcp-protocol-handler';
 import { resolveStableBridgeScriptPath, syncStableBridgeAndRuntime } from './runtime-state';
 import { McpToolRegistry } from './tool-registry';
-import { WebViewInspectorService } from './webview-inspector';
+import { WebViewInspectorService, agentActivityText } from './webview-inspector';
 
 const MAX_RECORD_HISTORY = 200;
 
@@ -263,10 +263,15 @@ export class McpService {
             }
             return { projectId: id, closed: wasOpen, wasOpen };
           },
-          reloadBrowser: async (id, hard) => {
+          reloadBrowser: async (id, hard, agentName) => {
             if (!ChromiumBrowserManager.isBrowserOpen(id)) {
               throw new ValidationError(`Neemo desktop browser is not open for project "${id}". Call open_project_browser first.`);
             }
+            await ChromiumBrowserManager.showAgent(id, {
+              action: 'reload',
+              agent: agentName,
+              message: hard ? 'Reloading the page (cache off)' : agentActivityText({ action: 'reload' })
+            });
             if (hard) {
               const target = await ChromiumBrowserManager.getCdpTarget(id);
               await target.sendCommand('Page.reload', { ignoreCache: true });

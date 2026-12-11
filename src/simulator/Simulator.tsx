@@ -47,6 +47,7 @@ import { downloadProgress, downloadStatusText, fileExtension, isActiveDownload }
 import { clampZoom, MAX_ZOOM, MIN_ZOOM, stepZoom, zoomPercent } from '../shared/zoom';
 import { WindowControls } from '../renderer/components/ui/WindowControls';
 import { ScreenshotEditor } from '../renderer/components/ui/ScreenshotEditor';
+import { AGENT_ACTIONS, AgentCursor, type AgentPointer } from './AgentCursor';
 
 /**
  * One history step per mouse button press: the same press can arrive twice
@@ -276,6 +277,7 @@ export const Simulator: React.FC = () => {
   const [copied, setCopied] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [agentPointer, setAgentPointer] = useState<AgentPointer | null>(null);
   const [themeSetting, setThemeSetting] = useState<ThemeSetting>('dark');
   const [theme, setTheme] = useState<'dark' | 'light'>(() =>
     document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
@@ -861,6 +863,23 @@ export const Simulator: React.FC = () => {
         case 'page-focused':
           actions.current.closePopover();
           break;
+        case 'agent-pointer': {
+          // Page CSS px → px in the page area: the webview fills it, scaled by the page zoom.
+          // No point (navigate / eval / reload): the cursor stays where it is, or appears mid-page.
+          const zoom = prefsRef.current.zoom;
+          const hasPoint = Number.isFinite(cmd.x) && Number.isFinite(cmd.y);
+          const host = pageHostRef.current;
+          setAgentPointer(prev => ({
+            x: hasPoint ? cmd.x * zoom : prev?.x ?? (host ? host.clientWidth / 2 : 0),
+            y: hasPoint ? cmd.y * zoom : prev?.y ?? (host ? host.clientHeight / 2 : 0),
+            action: AGENT_ACTIONS.includes(cmd.action) ? cmd.action : 'click',
+            agent: typeof cmd.agent === 'string' ? cmd.agent : undefined,
+            message: typeof cmd.message === 'string' ? cmd.message : undefined,
+            durationMs: hasPoint && Number.isFinite(cmd.durationMs) ? cmd.durationMs : 0,
+            seq: (prev?.seq ?? 0) + 1
+          }));
+          break;
+        }
       }
     });
     // Download list pushes. A download that wasn't there before opens the panel, like Chrome's bubble.
@@ -1277,6 +1296,7 @@ export const Simulator: React.FC = () => {
       <div ref={bodyRef} className={`sim-body dock-${prefs.dock}`}>
         <div className="sim-page">
           <div ref={pageHostRef} className="sim-webview-host" />
+          <AgentCursor pointer={agentPointer} />
 
           {findOpen && (
             <div className="sim-find" role="search">

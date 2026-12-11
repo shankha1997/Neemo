@@ -26,7 +26,7 @@ import { applyWindowChrome, fitWindow, trackWindowState, windowBackground } from
 import { NetworkTracker } from './network-tracker';
 import { ConsoleService } from './console-service';
 import { StorageService } from './storage-service';
-import type { DesktopBrowserTarget } from './mcp/webview-inspector';
+import { agentGlideMs, type AgentPointerRequest, type DesktopBrowserTarget } from './mcp/webview-inspector';
 import { ProtocolError } from '../../shared/mirror-types';
 
 interface SimSession {
@@ -36,6 +36,8 @@ interface SimSession {
   initialUrl: string;
   port: number;
   partition: string;
+  /** Where the agent cursor was last sent (page CSS px), to time its next glide. */
+  agentPointer?: { x: number; y: number };
   page?: WebContents;
   devtools?: WebContents;
   /** Native view hosting the DevTools frontend, drawn over the simulator's DevTools pane. */
@@ -90,6 +92,8 @@ export type SimCommand =
   | { type: 'find-next'; forward: boolean }
   | { type: 'zoom'; action: 'in' | 'out' | 'reset' }
   | { type: 'downloads' }
+  /** An MCP agent is acting: draw its cursor (gliding to x, y in page CSS px over durationMs, if given). */
+  | ({ type: 'agent-pointer'; durationMs: number } & AgentPointerRequest)
   /** The page took focus (a click inside it) — close any open popover. */
   | { type: 'page-focused' };
 
@@ -485,6 +489,7 @@ export class ChromiumBrowserManager {
         }
         return (await page.debugger.sendCommand(method, params)) as T;
       },
+      pointAt: (req: AgentPointerRequest) => this.showAgent(projectId, req),
       onCdpEvent: (listener: (method: string, params: any) => void) => {
         sessionRef.cdpListeners.add(listener);
         return () => sessionRef.cdpListeners.delete(listener);
@@ -578,6 +583,25 @@ export class ChromiumBrowserManager {
       port: project.allocatedPort || project.preferredPort || project.configuredPort,
       name: project.customDisplayName || project.name
     });
+  }
+
+  /**
+   * Show an MCP agent's cursor and bubble over the project's page. With a target point it resolves once
+   * the cursor has arrived, so the user sees the spot before the action lands. The glide time follows
+   * the distance (short hops are quick), and there is no wait at all while the window can't be seen.
+   */
+  public static async showAgent(projectId: string, req: AgentPointerRequest): Promise<void> {
+    const s = this.sessions.get(projectId);
+    if (!s || s.window.isDestroyed()) return;
+    let durationMs = 0;
+    if (req.x !== undefined && req.y !== undefined) {
+      durationMs = agentGlideMs(s.agentPointer, req.x, req.y);
+      s.agentPointer = { x: req.x, y: req.y };
+    }
+    this.sendCommand(projectId, { type: 'agent-pointer', ...req, durationMs });
+    if (durationMs && s.window.isVisible() && !s.window.isMinimized()) {
+      await new Promise(r => setTimeout(r, durationMs));
+    }
   }
 
   private static sendCommand(projectId: string, cmd: SimCommand): void {

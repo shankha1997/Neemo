@@ -66,6 +66,59 @@ export interface WebViewAdbDriver {
   getInputMethodState(deviceId: string): Promise<InputMethodState>;
 }
 
+export type AgentAction = 'click' | 'type' | 'navigate' | 'eval' | 'reload';
+
+/** Where to draw the agent cursor (page CSS px) and what its bubble says. */
+export interface AgentPointerRequest {
+  /** Target point; left out for actions with no element (navigate, eval, reload): the cursor stays put. */
+  readonly x?: number;
+  readonly y?: number;
+  readonly action: AgentAction;
+  /** The MCP client's name (clientInfo.name). */
+  readonly agent?: string;
+  /** Short text for the cursor's bubble, from agentActivityText(). */
+  readonly message?: string;
+}
+
+/**
+ * How long the agent cursor glides to (x, y): a fixed minimum plus ~0.35 ms per CSS px travelled,
+ * capped, so short hops are quick. The first appearance (no previous point) doesn't glide.
+ */
+export function agentGlideMs(last: { readonly x: number; readonly y: number } | undefined, x: number, y: number): number {
+  const MIN = 160;
+  const MAX = 420;
+  if (!last) return MIN;
+  return Math.round(Math.min(MAX, MIN + Math.hypot(x - last.x, y - last.y) * 0.35));
+}
+
+const clip = (s: string, max: number) => {
+  const t = s.replace(/\s+/g, ' ').trim();
+  return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+};
+
+/**
+ * The cursor bubble's text: the agent's own `intent` when it sent one, else what it is doing to which
+ * element ("Clicking “Sign in”", "Typing “alice” into Email"). Secret fields never show the typed text.
+ */
+export function agentActivityText(input: {
+  readonly action: AgentAction;
+  readonly intent?: string;
+  /** click/type: the element's visible name; navigate: the URL or path. */
+  readonly label?: string;
+  readonly text?: string;
+  readonly secret?: boolean;
+}): string {
+  const intent = clip(input.intent ?? '', 80);
+  if (intent) return intent;
+  const label = clip(input.label ?? '', 40);
+  if (input.action === 'navigate') return label ? `Opening ${clip(input.label ?? '', 50)}` : 'Opening a page';
+  if (input.action === 'eval') return 'Running a script on the page';
+  if (input.action === 'reload') return 'Reloading the page';
+  if (input.action === 'click') return label ? `Clicking “${label}”` : 'Clicking';
+  const typed = input.secret ? '••••••' : `“${clip(input.text ?? '', 30)}”`;
+  return label ? `Typing ${typed} into ${label}` : `Typing ${typed}`;
+}
+
 export interface DesktopBrowserTarget {
   readonly projectId: string;
   sendCommand<T = any>(method: string, params?: Record<string, unknown>): Promise<T>;
@@ -76,6 +129,8 @@ export interface DesktopBrowserTarget {
   getNetworkRequests(limit?: number): readonly NetworkRequestEntry[];
   getNetworkDetails(requestId: string): Promise<NetworkEntryDetails | null>;
   getUrl(): string;
+  /** Show the agent's cursor at (x, y) page CSS px; resolves once it has arrived. */
+  pointAt?: (req: AgentPointerRequest) => Promise<void>;
 }
 
 export interface WebViewInspectorDeps {
@@ -186,6 +241,7 @@ interface ResolvedCdpTarget {
   sendCommand<T = any>(method: string, params?: Record<string, unknown>, timeoutMs?: number): Promise<T>;
   onEvent(listener: (method: string, params: any) => void): () => void;
   ensureDomAndCss(): Promise<void>;
+  pointAt?: (req: AgentPointerRequest) => Promise<void>;
   getStyleSheetUrls(): ReadonlyMap<string, string>;
   getConsoleEntries(limit: number): readonly ConsoleEntry[];
   getNetworkRequests(limit: number): readonly NetworkRequestEntry[];
@@ -787,6 +843,7 @@ export class WebViewInspectorService {
         kind: 'desktop',
         projectId,
         allowSensitiveData,
+        pointAt: target.pointAt,
         sendCommand: (m, p) => target.sendCommand(m, p),
         onEvent: l => target.onCdpEvent(l),
         ensureDomAndCss: async () => {
@@ -923,7 +980,13 @@ export class WebViewInspectorService {
   // ------------------------------------------------------------------ Page Inspection Tools
 
   public async eval(
-    args: TargetSelectorInput & { readonly expression: string; readonly awaitPromise?: boolean; readonly timeoutMs?: number }
+    args: TargetSelectorInput & {
+      readonly expression: string;
+      readonly awaitPromise?: boolean;
+      readonly timeoutMs?: number;
+      readonly agentName?: string;
+      readonly intent?: string;
+    }
   ): Promise<Record<string, unknown>> {
     const target = await this.resolveTarget(args);
     const expression = args.expression;
@@ -936,6 +999,7 @@ export class WebViewInspectorService {
       }
     }
 
+    await this.announceAgent(target, 'eval', { agentName: args.agentName, intent: args.intent });
     const awaitPromise = Boolean(args.awaitPromise);
     const rawTimeout = typeof args.timeoutMs === 'number' ? args.timeoutMs : DEFAULT_EVAL_TIMEOUT_MS;
     const timeoutMs = Math.min(MAX_EVAL_TIMEOUT_MS, Math.max(100, Math.round(rawTimeout)));
@@ -1291,7 +1355,7 @@ export class WebViewInspectorService {
   }
 
   public async navigate(
-    args: TargetSelectorInput & { readonly url?: string; readonly path?: string }
+    args: TargetSelectorInput & { readonly url?: string; readonly path?: string; readonly agentName?: string; readonly intent?: string }
   ): Promise<Record<string, unknown>> {
     const hasUrl = typeof args.url === 'string' && args.url.trim().length > 0;
     const hasPath = typeof args.path === 'string' && args.path.trim().length > 0;
@@ -1306,6 +1370,7 @@ export class WebViewInspectorService {
       if (/^javascript:/i.test(routePath)) {
         throw new ValidationError('javascript: URLs are not allowed in webview_navigate.');
       }
+      await this.announceAgent(target, 'navigate', { agentName: args.agentName, intent: args.intent, label: routePath });
 
       const spaScript = `(async (targetPath) => {
         const previousUrl = location.href;
@@ -1361,6 +1426,7 @@ export class WebViewInspectorService {
     if (!isSafeHttpOrLocalUrl(url)) {
       throw new ValidationError(`Unsupported URL "${url}". Provide an http://, https://, file://, or about:blank URL.`);
     }
+    await this.announceAgent(target, 'navigate', { agentName: args.agentName, intent: args.intent, label: url });
 
     await target.sendCommand('Page.enable').catch(() => undefined);
 
@@ -1570,14 +1636,65 @@ export class WebViewInspectorService {
     });
   }
 
+  /** Desktop browser only: show the cursor where it is with a bubble, for actions with no element. */
+  private async announceAgent(
+    target: ResolvedCdpTarget,
+    action: 'navigate' | 'eval',
+    opts: { readonly agentName?: string; readonly intent?: string; readonly label?: string }
+  ): Promise<void> {
+    if (!target.pointAt) return;
+    const message = agentActivityText({ action, intent: opts.intent, label: opts.label });
+    await target.pointAt({ action, agent: opts.agentName, message }).catch(() => undefined);
+  }
+
+  /**
+   * Desktop browser only: scroll the element into view and glide the agent cursor onto its centre
+   * before acting, so the user sees what the agent is about to touch. Never fails the action.
+   */
+  private async showAgentPointer(
+    target: ResolvedCdpTarget,
+    selector: string,
+    action: 'click' | 'type',
+    opts: { readonly agentName?: string; readonly intent?: string; readonly text?: string }
+  ): Promise<void> {
+    if (!target.pointAt) return;
+    try {
+      const res = await target.sendCommand('Runtime.evaluate', {
+        expression: `((sel) => {
+          let el;
+          try { el = document.querySelector(sel); } catch { return null; }
+          if (!el) return null;
+          try { el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); } catch {}
+          const r = el.getBoundingClientRect();
+          const field = el.matches('input, textarea, select') ? el : null;
+          const labelEl = field && field.labels && field.labels[0];
+          const label = el.getAttribute('aria-label') || (labelEl && labelEl.innerText) || (field ? field.placeholder : el.innerText)
+            || el.getAttribute('title') || el.getAttribute('name') || el.id || el.tagName.toLowerCase();
+          const ac = (el.getAttribute('autocomplete') || '').toLowerCase();
+          const secret = el.type === 'password' || ac.includes('one-time-code') || ac.startsWith('cc-');
+          return { x: r.left + r.width / 2, y: r.top + r.height / 2, label: String(label || ''), secret };
+        })(${JSON.stringify(selector)})`,
+        returnByValue: true
+      });
+      const p = res?.result?.value;
+      if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) {
+        const message = agentActivityText({ action, intent: opts.intent, label: p.label, text: opts.text, secret: Boolean(p.secret) });
+        await target.pointAt({ x: p.x, y: p.y, action, agent: opts.agentName, message });
+      }
+    } catch {
+      /* the overlay is cosmetic; the action itself reports real errors */
+    }
+  }
+
   public async click(
-    args: TargetSelectorInput & { readonly selector: string }
+    args: TargetSelectorInput & { readonly selector: string; readonly agentName?: string; readonly intent?: string }
   ): Promise<Record<string, unknown>> {
     const selector = args.selector.trim();
     if (!selector) {
       throw new ValidationError('Provide a non-empty CSS selector for webview_click.');
     }
     const target = await this.resolveTarget(args);
+    await this.showAgentPointer(target, selector, 'click', { agentName: args.agentName, intent: args.intent });
 
     const script = `((sel) => {
       let el;
@@ -1669,6 +1786,8 @@ export class WebViewInspectorService {
       readonly text: string;
       readonly clear?: boolean;
       readonly submit?: boolean;
+      readonly agentName?: string;
+      readonly intent?: string;
     }
   ): Promise<Record<string, unknown>> {
     const selector = args.selector.trim();
@@ -1679,6 +1798,7 @@ export class WebViewInspectorService {
     const clear = args.clear !== false;
     const submit = Boolean(args.submit);
     const target = await this.resolveTarget(args);
+    await this.showAgentPointer(target, selector, 'type', { agentName: args.agentName, intent: args.intent, text });
 
     const script = `((sel, txt, shouldClear, shouldSubmit) => {
       let el;

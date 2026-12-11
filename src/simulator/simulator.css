@@ -923,6 +923,152 @@ button {
   }
 }
 
+/* ----------------------------------------------------------- AI agent cursor */
+
+/* Drawn over the <webview> while an MCP agent clicks or types (AgentCursor.tsx). Finite only:
+   the cursor glides with a transition and ripples once per action; nothing loops. */
+.sim-agent {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+.sim-agent.is-active {
+  opacity: 1;
+}
+.sim-agent::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 24px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.sim-agent-cursor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* Absolute, so the cursor box stays 0×0 at the tip and every offset below is measured from the tip. */
+.sim-agent-cursor svg {
+  position: absolute;
+  left: -3px;
+  top: -3px;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+}
+.sim-agent-ripple {
+  position: absolute;
+  left: -14px;
+  top: -14px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  opacity: 0;
+  animation: sim-agent-ripple 0.5s ease-out 0.38s 1;
+}
+@keyframes sim-agent-ripple {
+  from { transform: scale(0.3); opacity: 0.9; }
+  to { transform: scale(1.4); opacity: 0; }
+}
+.sim-agent-label {
+  position: absolute;
+  left: 20px;
+  top: 16px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--text-on-accent, #fff);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+/* Speech bubble above the cursor: what the agent is doing. Its tail points down at the arrow. */
+.sim-agent-bubble {
+  position: absolute;
+  left: 8px;
+  bottom: 12px;
+  width: max-content;
+  max-width: 260px;
+  padding: 6px 10px;
+  border-radius: 12px 12px 12px 4px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.35;
+  box-shadow: var(--shadow-md, 0 4px 12px rgba(0, 0, 0, 0.25));
+  transform-origin: 0 100%;
+  animation: sim-agent-bubble-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) 1 backwards;
+}
+.sim-agent-bubble::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  bottom: -6px;
+  width: 10px;
+  height: 10px;
+  background: inherit;
+  border-right: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--border-strong);
+  transform: rotate(45deg);
+}
+@keyframes sim-agent-bubble-in {
+  from { opacity: 0; transform: scale(0.85); }
+}
+/* Near the right edge: bubble and name pill go to the left of the arrow. */
+.sim-agent-cursor.flip-x .sim-agent-bubble {
+  left: auto;
+  right: 4px;
+  border-radius: 12px 12px 4px 12px;
+  transform-origin: 100% 100%;
+}
+.sim-agent-cursor.flip-x .sim-agent-bubble::after {
+  left: auto;
+  right: 6px;
+}
+.sim-agent-cursor.flip-x .sim-agent-label {
+  left: auto;
+  right: 8px;
+}
+/* Near the top edge: bubble goes under the name pill instead of above the arrow. */
+.sim-agent-cursor.flip-y .sim-agent-bubble {
+  bottom: auto;
+  top: 44px;
+  border-radius: 4px 12px 12px 12px;
+  transform-origin: 0 0;
+}
+.sim-agent-cursor.flip-y.flip-x .sim-agent-bubble {
+  border-radius: 12px 4px 12px 12px;
+  transform-origin: 100% 0;
+}
+.sim-agent-cursor.flip-y .sim-agent-bubble::after {
+  display: none;
+}
+/* Near the bottom edge: the name pill moves above the arrow and the bubble stacks over it. */
+.sim-agent-cursor.flip-b .sim-agent-label {
+  top: -30px;
+}
+.sim-agent-cursor.flip-b .sim-agent-bubble {
+  bottom: 38px;
+}
+.sim-agent-cursor.flip-b .sim-agent-bubble::after {
+  display: none;
+}
+/* Screen readers hear the same line once per action. */
+.sim-agent-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* ----------------------------------------------------------------- overlays */
 
 .sim-overlay {
@@ -1131,8 +1277,15 @@ button {
     animation: none;
   }
 
-  .sim-overlay {
+  .sim-overlay,
+  .sim-agent-cursor {
     transition: none;
+    animation: none;
+  }
+  .sim-agent-ripple {
+    display: none;
+  }
+  .sim-agent-bubble {
     animation: none;
   }
 }

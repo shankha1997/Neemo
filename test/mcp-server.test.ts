@@ -233,6 +233,42 @@ function createTestRegistry() {
 }
 
 describe('Embedded Neemo MCP server, validator, HTTP transport, safety policy & bridge', () => {
+  it('api_request sends a pasted cURL and saves a large JSON body to bodyFile', async () => {
+    const http = await import('http');
+    const big = { items: Array.from({ length: 2000 }, (_, i) => ({ id: i, name: `item-${i}` })) };
+    let seenAuth = '';
+    const server = http.createServer((req, res) => {
+      seenAuth = String(req.headers['authorization'] ?? '');
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify(big));
+    });
+    await new Promise<void>(r => server.listen(0, '127.0.0.1', () => r()));
+    const port = (server.address() as { port: number }).port;
+    try {
+      const { registry } = createTestRegistry();
+      const ctx = { clientName: 'test', protocolVersion: '2025-03-26' } as never;
+      const out = await registry.invokeTool(
+        'api_request',
+        { curl: `curl 'http://127.0.0.1:${port}/items?token=x' -H 'Authorization: Bearer abc'`, maxChars: 500 },
+        ctx
+      );
+      const data = JSON.parse((out.result!.content[0] as { text: string }).text);
+      expect(seenAuth).toBe('Bearer abc');
+      expect(data.status).toBe(200);
+      expect(data.bodyTruncated).toBe(true);
+      expect(data.body).toHaveLength(500);
+      expect(JSON.parse(fs.readFileSync(data.bodyFile, 'utf8'))).toEqual(big);
+      fs.rmSync(data.bodyFile);
+
+      const small = await registry.invokeTool('api_request', { url: `127.0.0.1:${port}`, method: 'post', body: '{"a":1}', maxChars: 200000 }, ctx);
+      const smallData = JSON.parse((small.result!.content[0] as { text: string }).text);
+      expect(smallData.bodyFile).toBeUndefined();
+      expect(JSON.parse(smallData.body)).toEqual(big);
+    } finally {
+      server.close();
+    }
+  });
+
   it('validates schemas strictly including defaults and unknown-key rejection', () => {
     const schema = {
       type: 'object' as const,

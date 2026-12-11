@@ -93,7 +93,8 @@ const WORKSPACE_TOOL_NAMES = new Set([
   'start_tunnel_sign_in',
   'cancel_tunnel_sign_in',
   'run_on_device',
-  'mobile_dev_action'
+  'mobile_dev_action',
+  'api_request'
 ]);
 
 export const McpView: React.FC = () => {

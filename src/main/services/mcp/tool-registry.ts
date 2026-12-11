@@ -1,4 +1,9 @@
 import crypto from 'crypto';
+import { mkdir, writeFile } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { emptyRequest, kv, parseCurl, type ApiRequestSpec } from '../../../shared/api-client';
+import { ApiClientService } from '../api-client-service';
 import {
   ProtocolError,
   UiElementNotFoundError,
@@ -107,7 +112,7 @@ export interface McpToolHost {
     readonly isSensitiveDataAllowed?: (projectId: string) => boolean;
     readonly openBrowser: (projectId: string, url?: string) => Promise<Record<string, unknown>>;
     readonly closeBrowser?: (projectId: string) => Promise<Record<string, unknown>>;
-    readonly reloadBrowser?: (projectId: string, hard?: boolean) => Promise<Record<string, unknown>>;
+    readonly reloadBrowser?: (projectId: string, hard?: boolean, agentName?: string) => Promise<Record<string, unknown>>;
     readonly listPortForwards: () => Promise<readonly unknown[]>;
     readonly startPortForward: (projectId: string, mode: 'localhost' | 'lan' | 'public') => Promise<unknown>;
     readonly stopPortForward: (projectId: string) => Promise<boolean>;
@@ -121,12 +126,14 @@ export interface McpToolHost {
   readonly webview?: {
     readonly listWebViews: (deviceId: string) => Promise<ListWebViewsResult>;
     readonly eval: (
-      args: TargetSelectorInput & { readonly expression: string; readonly awaitPromise?: boolean; readonly timeoutMs?: number }
+      args: TargetSelectorInput & { readonly expression: string; readonly awaitPromise?: boolean; readonly timeoutMs?: number; readonly agentName?: string; readonly intent?: string }
     ) => Promise<Record<string, unknown>>;
-    readonly click?: (args: TargetSelectorInput & { readonly selector: string }) => Promise<Record<string, unknown>>;
+    readonly click?: (args: TargetSelectorInput & { readonly selector: string; readonly agentName?: string; readonly intent?: string }) => Promise<Record<string, unknown>>;
     readonly type?: (
       args: TargetSelectorInput & {
         readonly selector: string;
+        readonly agentName?: string;
+        readonly intent?: string;
         readonly text: string;
         readonly clear?: boolean;
         readonly submit?: boolean;
@@ -151,7 +158,7 @@ export interface McpToolHost {
       args: TargetSelectorInput & { readonly selector: string; readonly property?: string }
     ) => Promise<Record<string, unknown>>;
     readonly focusState: (args: TargetSelectorInput) => Promise<Record<string, unknown>>;
-    readonly navigate: (args: TargetSelectorInput & { readonly url?: string; readonly path?: string }) => Promise<Record<string, unknown>>;
+    readonly navigate: (args: TargetSelectorInput & { readonly url?: string; readonly path?: string; readonly agentName?: string; readonly intent?: string }) => Promise<Record<string, unknown>>;
     readonly screenshot: (
       args: TargetSelectorInput & {
         readonly selector?: string;
@@ -176,11 +183,32 @@ export interface McpToolHost {
   };
 }
 
+/** Optional `intent` on desktop-browser actions: shown to the user in the agent cursor's bubble. */
+const AGENT_INTENT_PROP = {
+  type: 'string',
+  maxLength: 80,
+  description: 'Short note (a few words) shown to the user in a bubble next to your cursor in the Neemo browser, e.g. "Opening the settings page". Optional.'
+} as const;
+
+function optionalIntent(args: Record<string, unknown>): string | undefined {
+  return typeof args['intent'] === 'string' ? args['intent'] : undefined;
+}
+
 function jsonTextResult(data: unknown, structured?: Record<string, unknown>): McpToolExecutionResult {
   return {
     content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
     ...(structured ? { structuredContent: structured } : {})
   };
+}
+
+function isJson(text: string): boolean {
+  if (!/^\s*[[{]/.test(text)) return false;
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function summarizeResult(res: unknown): string {
@@ -1000,6 +1028,7 @@ export class McpToolRegistry {
     });
 
     this.registerReverseTetherTools();
+    this.registerApiClientTool();
 
     // --------------------------------------------------------- Neemo Workspace Tools
 
@@ -1376,7 +1405,7 @@ export class McpToolRegistry {
               throw new ProtocolError('reload_project_browser is not configured on this Neemo MCP host.');
             }
             this.host.safetyPolicy.recordStep('reload_project_browser', trackedArgs);
-            return await ws.reloadBrowser(projectId, hard);
+            return await ws.reloadBrowser(projectId, hard, ctx.clientName);
           });
           return jsonTextResult(res, res);
         }
@@ -1549,6 +1578,84 @@ export class McpToolRegistry {
     }
 
     this.registerWebViewTools();
+  }
+
+  private registerApiClientTool(): void {
+    this.register({
+      name: 'api_request',
+      description:
+        "Send an HTTP request through Neemo's API Client (from Neemo itself: no CORS, every header incl. Authorization/Cookie goes out as written) and return status, headers, timing and body. Pass a pasted cURL command (bash, cmd or PowerShell quoting, -H/-d/--data-raw/-F/-u/-b…) or url + method/headers/body. A body longer than maxChars is saved in full to a local file (bodyFile, JSON pretty-printed) and only its start is returned: read or grep that file instead of sending the request again.",
+      inputSchema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          curl: { type: 'string', minLength: 1, description: 'A cURL command, as copied from DevTools/Postman/Bruno' },
+          url: { type: 'string', minLength: 1, description: 'Used when curl is not given' },
+          method: { type: 'string', minLength: 1, default: 'GET' },
+          headers: { type: 'object', description: 'Header name → value' },
+          body: { type: 'string', description: 'Raw request body (JSON is sent as application/json)' },
+          maxChars: { type: 'integer', minimum: 0, maximum: 200_000, default: 20_000, description: 'Body characters returned inline' }
+        }
+      },
+      execute: async (args, ctx) => {
+        let req: ApiRequestSpec;
+        let warnings: string[] = [];
+        if (typeof args['curl'] === 'string') {
+          ({ request: req, warnings } = parseCurl(args['curl']));
+        } else if (typeof args['url'] === 'string') {
+          req = emptyRequest();
+          req.url = args['url'];
+          req.method = typeof args['method'] === 'string' ? args['method'].toUpperCase() : 'GET';
+          const headers = (args['headers'] ?? {}) as Record<string, unknown>;
+          req.headers = Object.entries(headers).map(([k, v]) => kv(k, String(v)));
+          if (typeof args['body'] === 'string') {
+            req.bodyMode = 'raw';
+            req.rawBody = args['body'];
+            req.rawLanguage = isJson(args['body']) ? 'json' : 'text';
+          }
+        } else {
+          throw new ValidationError('Pass either curl or url.');
+        }
+        if (!req.url.trim()) throw new ValidationError('The request has no URL.');
+        const maxChars = typeof args['maxChars'] === 'number' ? args['maxChars'] : 20_000;
+
+        // Only method + URL path are recorded: query strings and headers often carry tokens.
+        const recorded = { method: req.method, url: req.url.split(/[?#]/)[0] };
+        const payload = await this.runTracked(ctx, 'api_request', undefined, recorded, async callId => {
+          const res = await ApiClientService.send(crypto.randomUUID(), req);
+          const contentType = res.headers.find(([k]) => k === 'content-type')?.[1] ?? '';
+          let text = res.bodyEncoding === 'text' ? res.body : '';
+          if (text && isJson(text) && text.length > maxChars) text = JSON.stringify(JSON.parse(text), null, 2);
+          let bodyFile: string | undefined;
+          if (res.bodyEncoding === 'base64' || text.length > maxChars) {
+            // shortcut: files stay in %TEMP%\neemo-api until Windows cleans temp; add pruning if they pile up.
+            const dir = join(tmpdir(), 'neemo-api');
+            await mkdir(dir, { recursive: true });
+            const ext = res.bodyEncoding === 'base64' ? 'bin' : /json/i.test(contentType) || isJson(text) ? 'json' : 'txt';
+            bodyFile = join(dir, `${callId}.${ext}`);
+            await writeFile(bodyFile, res.bodyEncoding === 'base64' ? Buffer.from(res.body, 'base64') : text);
+          }
+          return {
+            status: res.status,
+            statusText: res.statusText,
+            timeMs: res.timeMs,
+            sizeBytes: res.sizeBytes,
+            url: res.url,
+            redirected: res.redirected,
+            contentType,
+            ...(res.error ? { error: res.error } : {}),
+            ...(warnings.length ? { warnings } : {}),
+            ...(res.truncated ? { note: 'Response was over 20 MB; only the first 20 MB were kept.' } : {}),
+            ...(bodyFile ? { bodyFile } : {}),
+            bodyChars: text.length,
+            bodyTruncated: text.length > maxChars,
+            body: res.bodyEncoding === 'base64' ? '(binary body, see bodyFile)' : text.slice(0, maxChars),
+            headers: Object.fromEntries(res.headers)
+          };
+        });
+        return jsonTextResult(payload, payload as Record<string, unknown>);
+      }
+    });
   }
 
   private registerReverseTetherTools(): void {
@@ -1825,7 +1932,8 @@ export class McpToolRegistry {
           ...targetProps,
           expression: { type: 'string', minLength: 1, description: 'JavaScript expression or IIFE to evaluate in the page' },
           awaitPromise: { type: 'boolean', default: false, description: 'Await if the expression returns a Promise' },
-          timeoutMs: { type: 'integer', minimum: 100, maximum: 30000, default: 10000, description: 'Execution timeout in ms (max 30000)' }
+          timeoutMs: { type: 'integer', minimum: 100, maximum: 30000, default: 10000, description: 'Execution timeout in ms (max 30000)' },
+          intent: AGENT_INTENT_PROP
         }
       },
       execute: async (args, ctx) => {
@@ -1836,7 +1944,7 @@ export class McpToolRegistry {
         const trackedArgs = { ...selector, expression, awaitPromise, timeoutMs };
         const res = await this.runTracked(ctx, 'webview_eval', selector.deviceId, trackedArgs, async callId => {
           await this.enforceWebViewMutationPolicy(callId, ctx, 'webview_eval', selector, trackedArgs);
-          return await this.requireWebViewHost().eval({ ...selector, expression, awaitPromise, timeoutMs });
+          return await this.requireWebViewHost().eval({ ...selector, expression, awaitPromise, timeoutMs, agentName: ctx.clientName, intent: optionalIntent(args) });
         });
         return jsonTextResult(res, res);
       }
@@ -1852,7 +1960,8 @@ export class McpToolRegistry {
         additionalProperties: false,
         properties: {
           ...targetProps,
-          selector: { type: 'string', minLength: 1, description: 'CSS selector of the element to click' }
+          selector: { type: 'string', minLength: 1, description: 'CSS selector of the element to click' },
+          intent: AGENT_INTENT_PROP
         }
       },
       execute: async (args, ctx) => {
@@ -1866,7 +1975,7 @@ export class McpToolRegistry {
             throw new ProtocolError('webview_click is not configured on this Neemo MCP host.');
           }
           this.host.safetyPolicy.recordStep('webview_click', trackedArgs);
-          return await wv.click({ ...target, selector });
+          return await wv.click({ ...target, selector, agentName: ctx.clientName, intent: optionalIntent(args) });
         });
         return jsonTextResult(res, res);
       }
@@ -1883,6 +1992,7 @@ export class McpToolRegistry {
         properties: {
           ...targetProps,
           selector: { type: 'string', minLength: 1, description: 'CSS selector of the target input/textarea/editable element' },
+          intent: AGENT_INTENT_PROP,
           text: { type: 'string', description: 'Text to type into the element' },
           clear: { type: 'boolean', default: true, description: 'Clear existing value before typing (default true)' },
           submit: { type: 'boolean', default: false, description: 'Dispatch Enter key events and submit the enclosing form when true' }
@@ -1902,7 +2012,7 @@ export class McpToolRegistry {
             throw new ProtocolError('webview_type is not configured on this Neemo MCP host.');
           }
           this.host.safetyPolicy.recordStep('webview_type', trackedArgs);
-          return await wv.type({ ...target, selector, text, clear, submit });
+          return await wv.type({ ...target, selector, text, clear, submit, agentName: ctx.clientName, intent: optionalIntent(args) });
         });
         return jsonTextResult(res, res);
       }
@@ -2067,7 +2177,8 @@ export class McpToolRegistry {
         properties: {
           ...targetProps,
           url: { type: 'string', minLength: 1, description: 'Full URL for a full page load via Page.navigate' },
-          path: { type: 'string', minLength: 1, description: 'In-app route path (e.g. "/orders/123") for SPA navigation without full reload' }
+          path: { type: 'string', minLength: 1, description: 'In-app route path (e.g. "/orders/123") for SPA navigation without full reload' },
+          intent: AGENT_INTENT_PROP
         }
       },
       execute: async (args, ctx) => {
@@ -2077,7 +2188,7 @@ export class McpToolRegistry {
         const trackedArgs = { ...target, ...(url !== undefined ? { url } : {}), ...(routePath !== undefined ? { path: routePath } : {}) };
         const res = await this.runTracked(ctx, 'webview_navigate', target.deviceId, trackedArgs, async callId => {
           await this.enforceWebViewMutationPolicy(callId, ctx, 'webview_navigate', target, trackedArgs);
-          return await this.requireWebViewHost().navigate({ ...target, ...(url !== undefined ? { url } : {}), ...(routePath !== undefined ? { path: routePath } : {}) });
+          return await this.requireWebViewHost().navigate({ ...target, ...(url !== undefined ? { url } : {}), ...(routePath !== undefined ? { path: routePath } : {}), agentName: ctx.clientName, intent: optionalIntent(args) });
         });
         return jsonTextResult(res, res);
       }
