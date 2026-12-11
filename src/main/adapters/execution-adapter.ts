@@ -55,10 +55,10 @@ export class GenericExecutionAdapter implements IFrameworkExecutionAdapter {
     }
 
     if (project.packageManager === 'npm' || project.packageManager === 'yarn' || project.packageManager === 'pnpm' || project.packageManager === 'bun') {
-      const pmCmd = process.platform === 'win32' ? `${project.packageManager}.cmd` : project.packageManager;
       const script = project.defaultScript || 'start';
       return {
-        command: pmCmd,
+        // Leave off .cmd so Windows cmd.exe resolves both .cmd scripts and .exe shims via PATHEXT.
+        command: project.packageManager,
         args: ['run', script, '--', `--port=${allocatedPort}`],
         env,
         cwd: project.path,
@@ -67,7 +67,7 @@ export class GenericExecutionAdapter implements IFrameworkExecutionAdapter {
     }
 
     return {
-      command: 'npm.cmd',
+      command: 'npm',
       args: ['start'],
       env,
       cwd: project.path,

@@ -1,19 +1,139 @@
 {
-  // Build output. Cursor / VS Code are Electron apps: when they touch a file inside
-  // an .asar archive they open it as an archive and keep it open, and the next
-  // `npm run build:*` then fails to clear release\Neemo\<version>\win-unpacked.
-  "files.watcherExclude": {
-    "**/release/**": true,
-    "**/dist/**": true,
-    "**/dist-electron/**": true,
-    "**/node_modules/**": true
+  "angular-schematics.schematicsDefaultOptions": {
+    "angular-*": {
+      "externalTemplate": true
+    }
   },
+  "editor.formatOnSave": true,
+  "editor.formatOnPaste": true,
+  "editor.formatOnType": true,
+  "editor.codeActionsOnSave": {
+    "source.organizeImports": "explicit",
+    "source.fixAll": "explicit"
+  },
+  "editor.fontFamily": "'Cascadia Code'",
+  "editor.fontLigatures": true,
+  "editor.fontSize": 12,
+  "editor.fontWeight": "bold",
+  "editor.lineHeight": 20,
+  "editor.letterSpacing": 0.1,
+  "editor.cursorBlinking": "smooth",
+  "editor.cursorSmoothCaretAnimation": "on",
+  "editor.smoothScrolling": true,
+  "editor.mouseWheelZoom": true,
+  "editor.minimap.enabled": true,
+  "editor.stickyScroll.enabled": true,
+  "editor.stickyScroll.maxLineCount": 12,
+  "editor.bracketPairColorization.enabled": true,
+  "editor.guides.bracketPairs": true,
+  "editor.guides.highlightActiveBracketPair": true,
+  "editor.inlineSuggest.enabled": true,
+  "editor.linkedEditing": true,
+  "editor.codeLens": true,
+  "editor.lightbulb.enabled": "on",
+  "editor.hover.enabled": "on",
+  "editor.parameterHints.enabled": true,
+  "editor.inlayHints.enabled": "on",
+  "editor.semanticHighlighting.enabled": true,
+  "editor.selectionHighlight": true,
+  "editor.occurrencesHighlight": "singleFile",
+  "editor.renderWhitespace": "selection",
+  "editor.snippetSuggestions": "top",
+  "editor.suggestSelection": "first",
+  "editor.quickSuggestions": {
+    "other": true,
+    "comments": false,
+    "strings": true
+  },
+  "editor.tabCompletion": "on",
+  "editor.autoIndent": "advanced",
+  "editor.tabSize": 4,
+  "editor.insertSpaces": true,
+  "editor.detectIndentation": true,
+  "editor.rulers": [
+    120
+  ],
+  "editor.wordWrap": "off",
+  "breadcrumbs.enabled": true,
+  "explorer.confirmDelete": false,
+  "explorer.confirmDragAndDrop": false,
+  "files.autoSave": "afterDelay",
+  "files.autoSaveDelay": 500,
+  "files.trimTrailingWhitespace": true,
+  "files.trimFinalNewlines": true,
+  "files.insertFinalNewline": true,
   "files.exclude": {
-    "release": true
+    "**/.angular": true,
+    "**/dist": true,
+    "**/coverage": true
   },
   "search.exclude": {
-    "release": true,
-    "dist": true,
-    "dist-electron": true
-  }
+    "**/node_modules": true,
+    "**/dist": true,
+    "**/.angular": true,
+    "**/coverage": true
+  },
+  "typescript.updateImportsOnFileMove.enabled": "always",
+  "typescript.preferences.importModuleSpecifier": "shortest",
+  "typescript.preferences.includePackageJsonAutoImports": "on",
+  "typescript.tsserver.maxTsServerMemory": 8192,
+  "typescript.inlayHints.parameterNames.enabled": "all",
+  "typescript.inlayHints.variableTypes.enabled": true,
+  "typescript.inlayHints.propertyDeclarationTypes.enabled": true,
+  "typescript.inlayHints.functionLikeReturnTypes.enabled": true,
+  "javascript.updateImportsOnFileMove.enabled": "always",
+  "emmet.triggerExpansionOnTab": true,
+  "git.autofetch": true,
+  "git.confirmSync": false,
+  "git.enableSmartCommit": true,
+  "terminal.integrated.fontFamily": "Cascadia Code NF",
+  "terminal.integrated.cursorBlinking": true,
+  "terminal.integrated.defaultProfile.windows": "PowerShell",
+  "workbench.startupEditor": "none",
+  "workbench.editor.enablePreview": false,
+  "workbench.editor.enablePreviewFromQuickOpen": false,
+  "workbench.tree.enableStickyScroll": true,
+  "workbench.list.smoothScrolling": true,
+  "window.commandCenter": true,
+  "window.restoreWindows": "all",
+  "diffEditor.ignoreTrimWhitespace": true,
+  "background.fullscreen": {
+    "images": [
+      "D:/BERGER.HRMS/.vscode/backgrounds/cursor-wallpaper.jpg"
+    ],
+    "opacity": 0.15,
+    "size": "cover",
+    "position": "center",
+    "interval": 0,
+    "random": false
+  },
+  "cSpell.words": [
+    "billto",
+    "BUSINESSTYPE",
+    "cnvrt",
+    "CUSTOMERTYPE",
+    "DEALERCATEGORY",
+    "DEALERTYPE",
+    "descr",
+    "Doco",
+    "dvpd",
+    "Esambandh",
+    "finnace",
+    "IMWA",
+    "ITLV",
+    "Loder",
+    "ltrs",
+    "LYKC",
+    "MACHINETYPE",
+    "MARKETTYPE",
+    "MSDS",
+    "Mstrlinked",
+    "Primery",
+    "PRODUCTCATEGORY",
+    "Productwise",
+    "SISDOCO",
+    "Summry",
+    "Updation"
+  ],
+  "editor.definitionLinkOpensInPeek": true
 }

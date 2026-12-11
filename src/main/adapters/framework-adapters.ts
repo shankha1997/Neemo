@@ -8,6 +8,32 @@ import path from 'path';
 import { kestrelPortOverride, readKestrelEndpoints, resolveDotnetRunProject } from './dotnet-project';
 
 /**
+ * Builds a Node dev-server spec using bare `npm` with `shell: true` so Windows
+ * resolves both `.cmd` scripts and `.exe` shims (e.g. NVM v2) via PATHEXT.
+ */
+function buildNpmSpec(
+  project: ProjectMetadata,
+  allocatedPort: number,
+  defaultScript: string,
+  extraArgs: string[] = [],
+  extraEnv: Record<string, string> = {}
+): CommandExecutionSpec {
+  const script = project.defaultScript || defaultScript;
+  return {
+    command: 'npm',
+    args: ['run', script, ...extraArgs],
+    env: {
+      ...(process.env as Record<string, string>),
+      PORT: allocatedPort.toString(),
+      ...extraEnv,
+      ...(project.env || {})
+    },
+    cwd: project.path,
+    shell: true
+  };
+}
+
+/**
  * Angular Adapter
  * CLI standard: ng serve --port <port>
  */
@@ -17,21 +43,7 @@ export class AngularExecutionAdapter implements IFrameworkExecutionAdapter {
   }
 
   buildExecutionSpec(project: ProjectMetadata, allocatedPort: number): CommandExecutionSpec {
-    const isWindows = process.platform === 'win32';
-    const npmCmd = isWindows ? 'npm.cmd' : 'npm';
-    const script = project.defaultScript || 'start';
-
-    return {
-      command: npmCmd,
-      args: ['run', script, '--', `--port=${allocatedPort}`],
-      env: {
-        ...process.env,
-        PORT: allocatedPort.toString(),
-        ...(project.env || {})
-      },
-      cwd: project.path,
-      shell: true
-    };
+    return buildNpmSpec(project, allocatedPort, 'start', ['--', `--port=${allocatedPort}`]);
   }
 }
 
@@ -45,22 +57,13 @@ export class ViteExecutionAdapter implements IFrameworkExecutionAdapter {
   }
 
   buildExecutionSpec(project: ProjectMetadata, allocatedPort: number): CommandExecutionSpec {
-    const isWindows = process.platform === 'win32';
-    const npmCmd = isWindows ? 'npm.cmd' : 'npm';
-    const script = project.defaultScript || 'dev';
-
-    return {
-      command: npmCmd,
-      args: ['run', script, '--', '--port', allocatedPort.toString(), '--strictPort'],
-      env: {
-        ...process.env,
-        PORT: allocatedPort.toString(),
-        VITE_PORT: allocatedPort.toString(),
-        ...(project.env || {})
-      },
-      cwd: project.path,
-      shell: true
-    };
+    return buildNpmSpec(
+      project,
+      allocatedPort,
+      'dev',
+      ['--', '--port', allocatedPort.toString(), '--strictPort'],
+      { VITE_PORT: allocatedPort.toString() }
+    );
   }
 }
 
@@ -74,21 +77,7 @@ export class NextJsExecutionAdapter implements IFrameworkExecutionAdapter {
   }
 
   buildExecutionSpec(project: ProjectMetadata, allocatedPort: number): CommandExecutionSpec {
-    const isWindows = process.platform === 'win32';
-    const npmCmd = isWindows ? 'npm.cmd' : 'npm';
-    const script = project.defaultScript || 'dev';
-
-    return {
-      command: npmCmd,
-      args: ['run', script, '--', '-p', allocatedPort.toString()],
-      env: {
-        ...process.env,
-        PORT: allocatedPort.toString(),
-        ...(project.env || {})
-      },
-      cwd: project.path,
-      shell: true
-    };
+    return buildNpmSpec(project, allocatedPort, 'dev', ['--', '-p', allocatedPort.toString()]);
   }
 }
 
@@ -102,22 +91,7 @@ export class ReactExecutionAdapter implements IFrameworkExecutionAdapter {
   }
 
   buildExecutionSpec(project: ProjectMetadata, allocatedPort: number): CommandExecutionSpec {
-    const isWindows = process.platform === 'win32';
-    const npmCmd = isWindows ? 'npm.cmd' : 'npm';
-    const script = project.defaultScript || 'start';
-
-    return {
-      command: npmCmd,
-      args: ['run', script],
-      env: {
-        ...process.env,
-        PORT: allocatedPort.toString(),
-        BROWSER: 'none',
-        ...(project.env || {})
-      },
-      cwd: project.path,
-      shell: true
-    };
+    return buildNpmSpec(project, allocatedPort, 'start', [], { BROWSER: 'none' });
   }
 }
 
