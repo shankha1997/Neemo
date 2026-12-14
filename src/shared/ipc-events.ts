@@ -204,6 +204,7 @@ export const SIM_CHANNELS = {
   CAPTURE_PAGE: 'sim:capture-page',
   COPY_IMAGE: 'sim:copy-image',
   SAVE_IMAGE: 'sim:save-image',
+  RESOLVE_APPROVAL: 'sim:resolve-approval',
   /** main -> simulator */
   COMMAND: 'sim:command',
   STATS: 'sim:stats',
@@ -212,7 +213,9 @@ export const SIM_CHANNELS = {
   /** Neemo's theme setting changed ('dark' | 'light' | 'system'). */
   THEME: 'sim:theme',
   /** The project's download list changed (DownloadEntry[]). */
-  DOWNLOADS: 'sim:downloads'
+  DOWNLOADS: 'sim:downloads',
+  /** Pending MCP sensitive action approval requested / resolved. */
+  MCP_APPROVAL: 'sim:mcp-approval'
 } as const;
 
 /** Neemo's own window buttons (any Neemo window ↔ main); each acts on the window that sent it. */

@@ -278,6 +278,9 @@ export interface ScreenshotImage {
   readonly widthPx: number;
   readonly heightPx: number;
   readonly source: 'live_mirror' | 'adb_screencap';
+  readonly filePath?: string;
+  readonly originalWidthPx?: number;
+  readonly originalHeightPx?: number;
 }
 
 export interface TransferResult {

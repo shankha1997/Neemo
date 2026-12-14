@@ -63,6 +63,7 @@ const WEBVIEW_TOOL_NAMES = new Set([
   'webview_navigate',
   'webview_click',
   'webview_type',
+  'webview_scroll',
   'webview_wait_for',
   'webview_screenshot',
   'webview_console',

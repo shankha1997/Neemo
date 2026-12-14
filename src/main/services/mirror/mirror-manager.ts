@@ -201,7 +201,7 @@ export class MirrorManager {
     await this.adbAdapter.requireReadyDevice(deviceId);
     const live = await this.streamManager.captureLiveFrame(deviceId, options);
     if (live) return live;
-    return await this.adbAdapter.captureAdbScreenshot(deviceId);
+    return await this.adbAdapter.captureAdbScreenshot(deviceId, options);
   }
 
   public static sendTouch(cmd: TouchInputCommand): void {

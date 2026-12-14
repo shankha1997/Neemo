@@ -39,9 +39,11 @@ import {
   Pause,
   RotateCcw,
   Trash2,
-  Inbox
+  Inbox,
+  ShieldAlert
 } from 'lucide-react';
 import type { SimConfig, SimProjectState, SimStats } from '../preload/simulator';
+import type { AgentApprovalRequest } from '../shared/mirror-types';
 import type { DownloadAction, DownloadEntry } from '../shared/types';
 import { downloadProgress, downloadStatusText, fileExtension, isActiveDownload } from '../shared/download-utils';
 import { clampZoom, MAX_ZOOM, MIN_ZOOM, stepZoom, zoomPercent } from '../shared/zoom';
@@ -278,6 +280,8 @@ export const Simulator: React.FC = () => {
   const [dragging, setDragging] = useState(false);
   const [starting, setStarting] = useState(false);
   const [agentPointer, setAgentPointer] = useState<AgentPointer | null>(null);
+  const [pendingApproval, setPendingApproval] = useState<AgentApprovalRequest | null>(null);
+  const [approvalSec, setApprovalSec] = useState(30);
   const [themeSetting, setThemeSetting] = useState<ThemeSetting>('dark');
   const [theme, setTheme] = useState<'dark' | 'light'>(() =>
     document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
@@ -919,6 +923,13 @@ export const Simulator: React.FC = () => {
       setThemeSetting(t);
       setTheme(applyTheme(t));
     });
+    const offMcpApproval = api.on('mcp-approval', (ev: { kind?: string; request?: AgentApprovalRequest; approvalId?: string }) => {
+      if (ev?.kind === 'requested' && ev.request) {
+        setPendingApproval(ev.request);
+      } else if (ev?.kind === 'resolved' && ev.approvalId) {
+        setPendingApproval(prev => (prev?.approvalId === ev.approvalId ? null : prev));
+      }
+    });
     return () => {
       window.removeEventListener('mouseup', onMouseUp);
       offCommand();
@@ -927,8 +938,20 @@ export const Simulator: React.FC = () => {
       offDevtools();
       offTheme();
       offDownloads();
+      offMcpApproval();
     };
   }, [updatePrefs]);
+
+  useEffect(() => {
+    if (!pendingApproval) return;
+    const tick = () => {
+      const elapsed = Date.now() - pendingApproval.createdAtMs;
+      setApprovalSec(Math.max(0, Math.ceil((pendingApproval.timeoutMs - elapsed) / 1000)));
+    };
+    tick();
+    const timer = window.setInterval(tick, 500);
+    return () => window.clearInterval(timer);
+  }, [pendingApproval]);
 
   // "System" follows Windows' light/dark setting live.
   useEffect(() => {
@@ -1297,6 +1320,57 @@ export const Simulator: React.FC = () => {
         <div className="sim-page">
           <div ref={pageHostRef} className="sim-webview-host" />
           <AgentCursor pointer={agentPointer} />
+
+          {pendingApproval && (
+            <div className="sim-approval-banner" role="alertdialog" aria-label="Sensitive MCP action approval">
+              <div className="sim-approval-head">
+                <ShieldAlert size={16} className="sim-approval-icon" />
+                <div className="sim-approval-text">
+                  <div>
+                    <strong>{pendingApproval.clientName}</strong> wants to run <code>{pendingApproval.toolName}</code> on a sensitive target
+                  </div>
+                  <div className="sim-approval-detail">{pendingApproval.matchedDetail}</div>
+                </div>
+                <span className="sim-approval-timer">{approvalSec}s</span>
+              </div>
+              <div className="sim-approval-actions">
+                <button
+                  type="button"
+                  className="sim-approval-btn danger"
+                  onClick={() => {
+                    const id = pendingApproval.approvalId;
+                    setPendingApproval(null);
+                    void api.resolveApproval(id, false);
+                  }}
+                >
+                  Deny
+                </button>
+                <button
+                  type="button"
+                  className="sim-approval-btn"
+                  onClick={() => {
+                    const id = pendingApproval.approvalId;
+                    const scope = pendingApproval.projectId ? 'tool_project' : 'tool';
+                    setPendingApproval(null);
+                    void api.resolveApproval(id, true, scope);
+                  }}
+                >
+                  Always allow {pendingApproval.toolName}
+                </button>
+                <button
+                  type="button"
+                  className="sim-approval-btn primary"
+                  onClick={() => {
+                    const id = pendingApproval.approvalId;
+                    setPendingApproval(null);
+                    void api.resolveApproval(id, true);
+                  }}
+                >
+                  Approve once
+                </button>
+              </div>
+            </div>
+          )}
 
           {findOpen && (
             <div className="sim-find" role="search">

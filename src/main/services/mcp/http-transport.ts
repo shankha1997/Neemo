@@ -80,6 +80,9 @@ export class McpStreamableHttpServer {
     const srv = http.createServer((req, res) => {
       void this.handleHttpRequest(req, res);
     });
+    srv.keepAliveTimeout = 65_000;
+    srv.headersTimeout = 66_000;
+    srv.requestTimeout = 0;
 
     await new Promise<void>((resolve, reject) => {
       srv.once('error', reject);

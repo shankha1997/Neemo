@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 import { SIM_CHANNELS } from '../shared/ipc-events';
 import { exposeWindowControls } from './window-controls';
 import type { DownloadAction, DownloadEntry } from '../shared/types';
+import type { AgentApprovalRequest } from '../shared/mirror-types';
 
 export interface SimConfig {
   projectId: string;
@@ -26,7 +27,7 @@ export interface SimProjectState {
   name?: string;
 }
 
-type SimEvent = 'command' | 'stats' | 'project' | 'devtools-closed' | 'theme' | 'downloads';
+type SimEvent = 'command' | 'stats' | 'project' | 'devtools-closed' | 'theme' | 'downloads' | 'mcp-approval';
 
 const EVENT_CHANNELS: Record<SimEvent, string> = {
   command: SIM_CHANNELS.COMMAND,
@@ -34,7 +35,8 @@ const EVENT_CHANNELS: Record<SimEvent, string> = {
   project: SIM_CHANNELS.PROJECT,
   'devtools-closed': SIM_CHANNELS.DEVTOOLS_CLOSED,
   theme: SIM_CHANNELS.THEME,
-  downloads: SIM_CHANNELS.DOWNLOADS
+  downloads: SIM_CHANNELS.DOWNLOADS,
+  'mcp-approval': SIM_CHANNELS.MCP_APPROVAL
 };
 
 const themeArg = process.argv.find(a => a.startsWith('--neemo-theme='));
@@ -72,6 +74,11 @@ const neemoSim = {
   copyImage: (dataUrl: string): Promise<boolean> => ipcRenderer.invoke(SIM_CHANNELS.COPY_IMAGE, dataUrl),
   saveImage: (dataUrl: string, name?: string): Promise<{ ok: boolean; path?: string; canceled?: boolean }> =>
     ipcRenderer.invoke(SIM_CHANNELS.SAVE_IMAGE, { dataUrl, name }),
+  resolveApproval: (
+    approvalId: string,
+    approved: boolean,
+    alwaysAllowScope?: 'tool' | 'tool_package' | 'tool_project'
+  ): Promise<boolean> => ipcRenderer.invoke(SIM_CHANNELS.RESOLVE_APPROVAL, { approvalId, approved, alwaysAllowScope }),
   on: (event: SimEvent, callback: (payload: any) => void): (() => void) => {
     const channel = EVENT_CHANNELS[event];
     const listener = (_e: unknown, payload: any) => callback(payload);

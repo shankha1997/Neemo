@@ -40,6 +40,12 @@ import { AgentSafetyPolicyEngine } from '../mirror/agent-safety-policy';
 import { redactTunnelSecrets } from '../tunnel-cli';
 import type { McpInvocationContext } from './mcp-protocol-handler';
 import { capObjectResponse, redactNetworkDetails, redactNetworkEntry } from './output-limiter';
+import {
+  DEFAULT_DESKTOP_SCREENSHOT_MAX_WIDTH,
+  DEFAULT_DEVICE_SCREENSHOT_MAX_WIDTH,
+  DEFAULT_MAX_INLINE_BASE64_CHARS,
+  optimizeScreenshot
+} from './screenshot-optimizer';
 import { validateAgainstSchema, type JsonObjectSchema, type JsonSchemaProperty } from './schema-validator';
 import type { ListWebViewsResult, TargetSelectorInput } from './webview-inspector';
 
@@ -128,7 +134,15 @@ export interface McpToolHost {
     readonly eval: (
       args: TargetSelectorInput & { readonly expression: string; readonly awaitPromise?: boolean; readonly timeoutMs?: number; readonly agentName?: string; readonly intent?: string }
     ) => Promise<Record<string, unknown>>;
-    readonly click?: (args: TargetSelectorInput & { readonly selector: string; readonly agentName?: string; readonly intent?: string }) => Promise<Record<string, unknown>>;
+    readonly click?: (
+      args: TargetSelectorInput & {
+        readonly selector?: string;
+        readonly x?: number;
+        readonly y?: number;
+        readonly agentName?: string;
+        readonly intent?: string;
+      }
+    ) => Promise<Record<string, unknown>>;
     readonly type?: (
       args: TargetSelectorInput & {
         readonly selector: string;
@@ -137,6 +151,19 @@ export interface McpToolHost {
         readonly text: string;
         readonly clear?: boolean;
         readonly submit?: boolean;
+      }
+    ) => Promise<Record<string, unknown>>;
+    readonly scroll?: (
+      args: TargetSelectorInput & {
+        readonly selector?: string;
+        readonly x?: number;
+        readonly y?: number;
+        readonly direction?: 'up' | 'down' | 'left' | 'right';
+        readonly amount?: number;
+        readonly deltaX?: number;
+        readonly deltaY?: number;
+        readonly agentName?: string;
+        readonly intent?: string;
       }
     ) => Promise<Record<string, unknown>>;
     readonly waitFor?: (
@@ -165,6 +192,9 @@ export interface McpToolHost {
         readonly fullPage?: boolean;
         readonly format?: 'png' | 'jpeg' | 'webp';
         readonly quality?: number;
+        readonly maxWidth?: number;
+        readonly maxInlineBase64Chars?: number;
+        readonly saveToFile?: boolean;
       }
     ) => Promise<{
       readonly dataBase64: string;
@@ -215,6 +245,14 @@ function summarizeResult(res: unknown): string {
   if (typeof res === 'string') return res.slice(0, 140);
   if (Array.isArray(res)) return `Array(${res.length})`;
   if (res && typeof res === 'object') {
+    const obj = res as Record<string, unknown>;
+    if (typeof obj['dataBase64'] === 'string') {
+      const meta = (obj['metadata'] && typeof obj['metadata'] === 'object' ? obj['metadata'] : obj) as Record<string, unknown>;
+      const kb = Math.max(1, Math.round((obj['dataBase64'].length * 0.75) / 1024));
+      const mime = typeof obj['mimeType'] === 'string' ? obj['mimeType'] : typeof meta['mimeType'] === 'string' ? meta['mimeType'] : 'image';
+      const dims = typeof meta['widthPx'] === 'number' && typeof meta['heightPx'] === 'number' ? ` ${meta['widthPx']}x${meta['heightPx']}` : '';
+      return `Screenshot (${mime}${dims}, ~${kb} KB${meta['filePath'] ? ', filePath saved' : ''})`;
+    }
     const str = JSON.stringify(res);
     return str.length > 140 ? `${str.slice(0, 137)}...` : str;
   }
@@ -486,46 +524,81 @@ export class McpToolRegistry {
     this.register({
       name: 'get_screenshot',
       description:
-        'Capture current screen frame from the live mirror stream (zero extra ADB round-trip when mirroring) or ADB screencap fallback, returning an image plus dimension metadata.',
+        'Capture current screen frame from the live mirror stream (zero extra ADB round-trip when mirroring) or ADB screencap fallback, returning a compact MCP-safe inline image plus dimension metadata and filePath.',
       inputSchema: {
         type: 'object',
         required: ['deviceId'],
         additionalProperties: false,
         properties: {
           deviceId: { type: 'string', minLength: 1 },
-          maxWidth: { type: 'integer', minimum: 240, maximum: 3840, default: 1080 },
-          quality: { type: 'number', minimum: 0.1, maximum: 1.0, default: 0.85 }
+          maxWidth: { type: 'integer', minimum: 240, maximum: 3840, default: DEFAULT_DEVICE_SCREENSHOT_MAX_WIDTH },
+          quality: { type: 'number', minimum: 0.1, maximum: 1.0, default: 0.8 },
+          inline: {
+            type: 'boolean',
+            default: true,
+            description: 'Include compact inline image block (recommended); full-resolution image is saved to filePath when available'
+          }
         }
       },
       execute: async (args, ctx) => {
         const deviceId = String(args['deviceId']);
-        const opts = {
-          ...(typeof args['maxWidth'] === 'number' ? { maxWidth: args['maxWidth'] } : {}),
-          ...(typeof args['quality'] === 'number' ? { quality: args['quality'] } : {})
-        };
-        const img = await this.runTracked(ctx, 'get_screenshot', deviceId, { deviceId, ...opts }, async () => {
+        const maxWidth = typeof args['maxWidth'] === 'number' ? args['maxWidth'] : DEFAULT_DEVICE_SCREENSHOT_MAX_WIDTH;
+        const quality = typeof args['quality'] === 'number' ? args['quality'] : 0.8;
+        const inline = typeof args['inline'] === 'boolean' ? args['inline'] : true;
+        const opts = { maxWidth, quality };
+        const img = await this.runTracked(ctx, 'get_screenshot', deviceId, { deviceId, ...opts, inline }, async () => {
           await this.host.device.requireReadyDevice(deviceId);
-          return await this.host.device.captureScreenshot(deviceId, opts);
+          const captured = await this.host.device.captureScreenshot(deviceId, opts);
+          const opt = await optimizeScreenshot({
+            dataBase64: captured.dataBase64,
+            mimeType: captured.mimeType,
+            widthPx: captured.widthPx,
+            heightPx: captured.heightPx,
+            maxWidth,
+            maxInlineBase64Chars: DEFAULT_MAX_INLINE_BASE64_CHARS,
+            quality,
+            saveToFile: !captured.filePath,
+            filePrefix: `device-${deviceId}`
+          });
+          return {
+            mimeType: opt.mimeType as ScreenshotImage['mimeType'],
+            dataBase64: opt.dataBase64,
+            widthPx: opt.widthPx ?? captured.widthPx,
+            heightPx: opt.heightPx ?? captured.heightPx,
+            ...(captured.originalWidthPx || opt.originalWidthPx
+              ? { originalWidthPx: captured.originalWidthPx ?? opt.originalWidthPx }
+              : {}),
+            ...(captured.originalHeightPx || opt.originalHeightPx
+              ? { originalHeightPx: captured.originalHeightPx ?? opt.originalHeightPx }
+              : {}),
+            ...(captured.filePath || opt.filePath ? { filePath: captured.filePath ?? opt.filePath } : {}),
+            source: captured.source
+          } satisfies ScreenshotImage;
         });
+        const meta = {
+          widthPx: img.widthPx,
+          heightPx: img.heightPx,
+          mimeType: img.mimeType,
+          ...(img.originalWidthPx ? { originalWidthPx: img.originalWidthPx } : {}),
+          ...(img.originalHeightPx ? { originalHeightPx: img.originalHeightPx } : {}),
+          ...(img.filePath ? { filePath: img.filePath } : {}),
+          source: img.source
+        };
+        if (!inline && img.filePath) {
+          return {
+            content: [{ type: 'text', text: JSON.stringify(meta) }],
+            structuredContent: meta
+          };
+        }
         return {
           content: [
             { type: 'image', data: img.dataBase64, mimeType: img.mimeType },
             {
               type: 'text',
-              text: JSON.stringify({
-                widthPx: img.widthPx,
-                heightPx: img.heightPx,
-                mimeType: img.mimeType,
-                source: img.source
-              })
+              text: JSON.stringify(meta)
             }
           ],
-          structuredContent: {
-            widthPx: img.widthPx,
-            heightPx: img.heightPx,
-            mimeType: img.mimeType,
-            source: img.source
-          }
+          structuredContent: meta
         };
       }
     });
@@ -1953,21 +2026,31 @@ export class McpToolRegistry {
     this.register({
       name: 'webview_click',
       description:
-        'Scroll an element matching a CSS selector into view, focus it, dispatch pointer/mouse/click events, and return an element summary (zero raw JS needed).',
+        'Click an element matching a CSS selector or at viewport CSS (x, y) coordinates using real Chromium pointer/mouse input in Neemo desktop browser (with DOM fallback on Android WebViews).',
       inputSchema: {
         type: 'object',
-        required: ['selector'],
         additionalProperties: false,
         properties: {
           ...targetProps,
-          selector: { type: 'string', minLength: 1, description: 'CSS selector of the element to click' },
+          selector: { type: 'string', minLength: 1, description: 'CSS selector of the element to click (supports open Shadow DOM)' },
+          x: { type: 'number', description: 'Optional viewport CSS X coordinate when clicking by position' },
+          y: { type: 'number', description: 'Optional viewport CSS Y coordinate when clicking by position' },
           intent: AGENT_INTENT_PROP
         }
       },
       execute: async (args, ctx) => {
         const target = this.extractTargetSelector(args);
-        const selector = String(args['selector']);
-        const trackedArgs = { ...target, selector };
+        const selector = typeof args['selector'] === 'string' && args['selector'].trim() ? args['selector'].trim() : undefined;
+        const hasX = typeof args['x'] === 'number' && Number.isFinite(args['x']);
+        const hasY = typeof args['y'] === 'number' && Number.isFinite(args['y']);
+        if (!selector && !(hasX && hasY)) {
+          throw new ValidationError('Provide either a non-empty CSS selector or both finite (x, y) coordinates for webview_click.');
+        }
+        const trackedArgs = {
+          ...target,
+          ...(selector ? { selector } : {}),
+          ...(hasX && hasY ? { x: Number(args['x']), y: Number(args['y']) } : {})
+        };
         const res = await this.runTracked(ctx, 'webview_click', target.deviceId, trackedArgs, async callId => {
           await this.enforceWebViewMutationPolicy(callId, ctx, 'webview_click', target, trackedArgs);
           const wv = this.requireWebViewHost();
@@ -1975,7 +2058,84 @@ export class McpToolRegistry {
             throw new ProtocolError('webview_click is not configured on this Neemo MCP host.');
           }
           this.host.safetyPolicy.recordStep('webview_click', trackedArgs);
-          return await wv.click({ ...target, selector, agentName: ctx.clientName, intent: optionalIntent(args) });
+          return await wv.click({
+            ...target,
+            ...(selector ? { selector } : {}),
+            ...(hasX && hasY ? { x: Number(args['x']), y: Number(args['y']) } : {}),
+            agentName: ctx.clientName,
+            intent: optionalIntent(args)
+          });
+        });
+        return jsonTextResult(res, res);
+      }
+    });
+
+    this.register({
+      name: 'webview_scroll',
+      description:
+        'Scroll the page or a scrollable container (optionally matching a CSS selector or at viewport coordinates) using real mouse-wheel events with scrollable-container fallback.',
+      inputSchema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          ...targetProps,
+          selector: { type: 'string', minLength: 1, description: 'Optional CSS selector of the scrollable container or target area' },
+          x: { type: 'number', description: 'Optional viewport CSS X coordinate at which to scroll' },
+          y: { type: 'number', description: 'Optional viewport CSS Y coordinate at which to scroll' },
+          direction: {
+            type: 'string',
+            enum: ['up', 'down', 'left', 'right'],
+            default: 'down',
+            description: 'Scroll direction when deltaX/deltaY are not explicitly given'
+          },
+          amount: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 5000,
+            default: 480,
+            description: 'Scroll distance in CSS pixels (default 480)'
+          },
+          deltaX: { type: 'number', description: 'Explicit horizontal wheel delta in CSS pixels (positive scrolls right)' },
+          deltaY: { type: 'number', description: 'Explicit vertical wheel delta in CSS pixels (positive scrolls down)' },
+          intent: AGENT_INTENT_PROP
+        }
+      },
+      execute: async (args, ctx) => {
+        const target = this.extractTargetSelector(args);
+        const selector = typeof args['selector'] === 'string' && args['selector'].trim() ? args['selector'].trim() : undefined;
+        const hasX = typeof args['x'] === 'number' && Number.isFinite(args['x']);
+        const hasY = typeof args['y'] === 'number' && Number.isFinite(args['y']);
+        const direction = typeof args['direction'] === 'string' ? (args['direction'] as 'up' | 'down' | 'left' | 'right') : undefined;
+        const amount = typeof args['amount'] === 'number' ? args['amount'] : undefined;
+        const deltaX = typeof args['deltaX'] === 'number' && Number.isFinite(args['deltaX']) ? Number(args['deltaX']) : undefined;
+        const deltaY = typeof args['deltaY'] === 'number' && Number.isFinite(args['deltaY']) ? Number(args['deltaY']) : undefined;
+        const trackedArgs = {
+          ...target,
+          ...(selector ? { selector } : {}),
+          ...(hasX && hasY ? { x: Number(args['x']), y: Number(args['y']) } : {}),
+          ...(direction ? { direction } : {}),
+          ...(amount !== undefined ? { amount } : {}),
+          ...(deltaX !== undefined ? { deltaX } : {}),
+          ...(deltaY !== undefined ? { deltaY } : {})
+        };
+        const res = await this.runTracked(ctx, 'webview_scroll', target.deviceId, trackedArgs, async callId => {
+          await this.enforceWebViewMutationPolicy(callId, ctx, 'webview_scroll', target, trackedArgs);
+          const wv = this.requireWebViewHost();
+          if (!wv.scroll) {
+            throw new ProtocolError('webview_scroll is not configured on this Neemo MCP host.');
+          }
+          this.host.safetyPolicy.recordStep('webview_scroll', trackedArgs);
+          return await wv.scroll({
+            ...target,
+            ...(selector ? { selector } : {}),
+            ...(hasX && hasY ? { x: Number(args['x']), y: Number(args['y']) } : {}),
+            ...(direction ? { direction } : {}),
+            ...(amount !== undefined ? { amount } : {}),
+            ...(deltaX !== undefined ? { deltaX } : {}),
+            ...(deltaY !== undefined ? { deltaY } : {}),
+            agentName: ctx.clientName,
+            intent: optionalIntent(args)
+          });
         });
         return jsonTextResult(res, res);
       }
@@ -2197,7 +2357,7 @@ export class McpToolRegistry {
     this.register({
       name: 'webview_screenshot',
       description:
-        'Capture a screenshot of an Android WebView or Neemo desktop browser tab via CDP Page.captureScreenshot, optionally clipped to a CSS selector or full scrollable page.',
+        'Capture a screenshot of an Android WebView or Neemo desktop browser tab, returning a compact MCP-safe inline image (default JPEG maxWidth 1280) plus full-res filePath.',
       inputSchema: {
         type: 'object',
         additionalProperties: false,
@@ -2205,32 +2365,77 @@ export class McpToolRegistry {
           ...targetProps,
           selector: { type: 'string', minLength: 1, description: 'Optional CSS selector to clip screenshot to an element' },
           fullPage: { type: 'boolean', default: false, description: 'Capture full scrollable content height/width when true' },
-          format: { type: 'string', enum: ['png', 'jpeg', 'webp'], default: 'png' },
-          quality: { type: 'integer', minimum: 1, maximum: 100, description: 'Compression quality (1-100) for jpeg/webp' }
+          format: { type: 'string', enum: ['png', 'jpeg', 'webp'], default: 'jpeg' },
+          quality: { type: 'integer', minimum: 1, maximum: 100, default: 78, description: 'Compression quality (1-100) for jpeg/webp' },
+          maxWidth: { type: 'integer', minimum: 240, maximum: 3840, default: DEFAULT_DESKTOP_SCREENSHOT_MAX_WIDTH },
+          inline: {
+            type: 'boolean',
+            default: true,
+            description: 'Include compact inline image block (recommended); full-resolution image is saved to filePath when available'
+          }
         }
       },
       execute: async (args, ctx) => {
         const target = this.extractTargetSelector(args);
         const selector = typeof args['selector'] === 'string' && args['selector'].trim() ? args['selector'].trim() : undefined;
         const fullPage = typeof args['fullPage'] === 'boolean' ? args['fullPage'] : false;
-        const format = (args['format'] as 'png' | 'jpeg' | 'webp' | undefined) ?? 'png';
-        const quality = typeof args['quality'] === 'number' ? args['quality'] : undefined;
+        const format = (args['format'] as 'png' | 'jpeg' | 'webp' | undefined) ?? 'jpeg';
+        const quality = typeof args['quality'] === 'number' ? args['quality'] : format === 'png' ? undefined : 78;
+        const maxWidth = typeof args['maxWidth'] === 'number' ? args['maxWidth'] : DEFAULT_DESKTOP_SCREENSHOT_MAX_WIDTH;
+        const inline = typeof args['inline'] === 'boolean' ? args['inline'] : true;
         const trackedArgs = {
           ...target,
           ...(selector ? { selector } : {}),
           fullPage,
           format,
-          ...(quality !== undefined ? { quality } : {})
+          ...(quality !== undefined ? { quality } : {}),
+          maxWidth,
+          inline
         };
-        const shot = await this.runTracked(ctx, 'webview_screenshot', target.deviceId, trackedArgs, () =>
-          this.requireWebViewHost().screenshot({
+        const shot = await this.runTracked(ctx, 'webview_screenshot', target.deviceId, trackedArgs, async () => {
+          const captured = await this.requireWebViewHost().screenshot({
             ...target,
             ...(selector ? { selector } : {}),
             fullPage,
             format,
-            ...(quality !== undefined ? { quality } : {})
-          })
-        );
+            ...(quality !== undefined ? { quality } : {}),
+            maxWidth,
+            maxInlineBase64Chars: DEFAULT_MAX_INLINE_BASE64_CHARS
+          });
+          const hasSavedFile = typeof captured.metadata?.['filePath'] === 'string';
+          const needsPostOptimize = !hasSavedFile || captured.dataBase64.length > DEFAULT_MAX_INLINE_BASE64_CHARS;
+          if (!needsPostOptimize) return captured;
+          const opt = await optimizeScreenshot({
+            dataBase64: captured.dataBase64,
+            mimeType: captured.mimeType,
+            widthPx: typeof captured.metadata?.['widthPx'] === 'number' ? Number(captured.metadata['widthPx']) : undefined,
+            heightPx: typeof captured.metadata?.['heightPx'] === 'number' ? Number(captured.metadata['heightPx']) : undefined,
+            maxWidth,
+            maxInlineBase64Chars: DEFAULT_MAX_INLINE_BASE64_CHARS,
+            quality,
+            saveToFile: !hasSavedFile,
+            filePrefix: target.projectId ? `browser-${target.projectId}` : `wv-${target.deviceId ?? 'device'}`
+          });
+          return {
+            dataBase64: opt.dataBase64,
+            mimeType: opt.mimeType as 'image/png' | 'image/jpeg' | 'image/webp',
+            metadata: {
+              ...captured.metadata,
+              mimeType: opt.mimeType,
+              ...(opt.widthPx ? { widthPx: opt.widthPx } : {}),
+              ...(opt.heightPx ? { heightPx: opt.heightPx } : {}),
+              ...(opt.filePath ? { filePath: opt.filePath } : {}),
+              ...(opt.inlineOptimized ? { inlineOptimized: true, originalBytes: opt.originalBytes, inlineBytes: opt.inlineBytes } : {})
+            }
+          };
+        });
+        const hasFile = typeof shot.metadata?.['filePath'] === 'string';
+        if (!inline && hasFile) {
+          return {
+            content: [{ type: 'text', text: JSON.stringify(shot.metadata) }],
+            structuredContent: shot.metadata
+          };
+        }
         return {
           content: [
             { type: 'image', data: shot.dataBase64, mimeType: shot.mimeType },

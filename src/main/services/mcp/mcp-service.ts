@@ -91,9 +91,11 @@ export class McpService {
       this.emitStatus();
     },
     onApprovalRequested: req => {
+      ChromiumBrowserManager.notifyApprovalRequested(req);
       for (const l of this.approvalReqListeners) l(req);
     },
     onApprovalResolved: (approvalId, approved) => {
+      ChromiumBrowserManager.notifyApprovalResolved(approvalId);
       for (const l of this.approvalResListeners) l({ approvalId, approved });
     },
     onAllowRuleAdded: () => {
@@ -172,6 +174,10 @@ export class McpService {
         projectId: resolvedProject.id,
         allowedTools: resolvedProject.mcpAllowedTools ?? []
       };
+    });
+
+    ChromiumBrowserManager.setApprovalResolver((approvalId, approved, alwaysAllowScope) => {
+      return this.safetyPolicy.resolveApproval(approvalId, approved, alwaysAllowScope);
     });
 
     if (!this.registry) {
@@ -316,6 +322,7 @@ export class McpService {
           eval: args => wv.eval(args),
           click: args => wv.click(args),
           type: args => wv.type(args),
+          scroll: args => wv.scroll(args),
           waitFor: args => wv.waitFor(args),
           query: args => wv.query(args),
           ancestors: args => wv.ancestors(args),
