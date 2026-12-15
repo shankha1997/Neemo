@@ -844,7 +844,8 @@ export class WebViewInspectorService {
         projectId,
         allowSensitiveData,
         pointAt: target.pointAt,
-        sendCommand: (m, p) => target.sendCommand(m, p),
+        // Electron's debugger.sendCommand never times out (a page paused at a breakpoint or showing alert() hangs it forever).
+        sendCommand: (m, p, t) => withTimeout(target.sendCommand(m, p), t ?? 15_000, `CDP ${m} (the page may be paused in DevTools or showing a dialog)`),
         onEvent: l => target.onCdpEvent(l),
         ensureDomAndCss: async () => {
           if (target.ensureDomAndCss) {
@@ -2017,7 +2018,12 @@ export class WebViewInspectorService {
 
     while (true) {
       args.assertActive?.();
-      const res = await target.sendCommand('Runtime.evaluate', { expression: probeScript, returnByValue: true });
+      // Each probe gets only the time left, so a stuck page can't push the wait past timeoutMs.
+      const res = await target.sendCommand(
+        'Runtime.evaluate',
+        { expression: probeScript, returnByValue: true },
+        Math.max(1_000, deadline - Date.now())
+      );
       if (res?.exceptionDetails) throw new ProtocolError(formatCdpException(res.exceptionDetails));
       const val = res?.result?.value;
       if (val?.selectorError) {

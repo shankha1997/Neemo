@@ -855,6 +855,24 @@ describe('agent cursor on the desktop browser', () => {
   });
 });
 
+describe('desktop browser CDP calls that never answer', () => {
+  it('webview_wait_for still gives up at its timeout (page paused / showing a dialog)', async () => {
+    const desktopTarget: DesktopBrowserTarget = {
+      projectId: 'proj-web',
+      sendCommand: (() => new Promise(() => undefined)) as DesktopBrowserTarget['sendCommand'],
+      onCdpEvent: () => () => undefined,
+      getConsoleLogs: () => [],
+      getNetworkRequests: () => [],
+      getNetworkDetails: async () => null,
+      getUrl: () => 'http://localhost:3000/'
+    };
+    const inspector = new WebViewInspectorService({ adb: {} as WebViewAdbDriver, desktop: { getTarget: async () => desktopTarget } });
+    const started = Date.now();
+    await expect(inspector.waitFor({ projectId: 'proj-web', selector: '#x', timeoutMs: 300 })).rejects.toThrow(/Timed out/);
+    expect(Date.now() - started).toBeLessThan(3_000);
+  });
+});
+
 describe('agentActivityText (agent cursor bubble)', () => {
   it('prefers the agent intent, else describes the action and element, and never shows secret input', () => {
     expect(agentActivityText({ action: 'click', intent: '  Opening   settings ', label: 'Gear' })).toBe('Opening settings');
