@@ -3,7 +3,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { PassThrough } from 'stream';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { REVERSE_TETHER_LIMITS } from '../src/shared/constants';
 import {
   AgentApprovalDeniedError,
@@ -19,9 +19,9 @@ import {
 } from '../src/main/services/mcp/ide-config-generator';
 import { McpProtocolHandler } from '../src/main/services/mcp/mcp-protocol-handler';
 import { validateAgainstSchema } from '../src/main/services/mcp/schema-validator';
-import { McpToolRegistry } from '../src/main/services/mcp/tool-registry';
+import { McpToolRegistry, type McpToolHost } from '../src/main/services/mcp/tool-registry';
 
-function createTestRegistry() {
+function createTestRegistry(webviewOverrides?: Partial<NonNullable<McpToolHost['webview']>>) {
   const safetyPolicy = new AgentSafetyPolicyEngine({}, 500);
   const taps: Array<{ deviceId: string; x: number; y: number }> = [];
   const effects: string[] = [];
@@ -217,7 +217,8 @@ function createTestRegistry() {
       peekTargetPolicyContext: async args => ({
         ...(args.projectId ? { projectId: args.projectId } : { packageName: foregroundPackage }),
         foregroundPackage
-      })
+      }),
+      ...webviewOverrides
     }
   });
 
@@ -984,6 +985,77 @@ describe('Embedded Neemo MCP server, validator, HTTP transport, safety policy & 
     });
     expect((pausedTether.response?.result as { isError?: boolean }).isError).toBe(true);
     expect(JSON.stringify(pausedTether.response?.result)).toContain('AGENT_PAUSED');
+  });
+
+  it('registers webview_scroll, allows coordinate webview_click, and defaults webview_screenshot to compact JPEG with filePath option', async () => {
+    const scrollMock = vi.fn().mockResolvedValue({ scrolled: true, direction: 'down', deltaY: 480, movedByY: 480 });
+    const clickMock = vi.fn().mockResolvedValue({ x: 120, y: 200, clicked: true, trustedInput: true });
+    const shotMock = vi.fn().mockResolvedValue({
+      dataBase64: 'AQID',
+      mimeType: 'image/jpeg',
+      metadata: { mimeType: 'image/jpeg', filePath: 'C:/temp/shot.jpg', source: 'neemo_desktop_browser' }
+    });
+    const { registry, safetyPolicy } = createTestRegistry({
+      click: clickMock,
+      scroll: scrollMock,
+      screenshot: shotMock
+    });
+    const handler = new McpProtocolHandler(registry);
+
+    const listResp = await handler.handleMessage({ jsonrpc: '2.0', id: 40, method: 'tools/list' });
+    const tools = (listResp.response?.result as { tools: Array<{ name: string; inputSchema: Record<string, any> }> }).tools;
+    const byName = new Map(tools.map(t => [t.name, t]));
+
+    expect(byName.has('webview_scroll')).toBe(true);
+    const clickSchema = byName.get('webview_click')!.inputSchema;
+    expect(clickSchema['required']).toBeUndefined();
+    expect(clickSchema['properties']).toHaveProperty('x');
+    expect(clickSchema['properties']).toHaveProperty('y');
+
+    const shotSchema = byName.get('webview_screenshot')!.inputSchema;
+    expect(shotSchema['properties']['format']['default']).toBe('jpeg');
+    expect(shotSchema['properties']['maxWidth']['default']).toBe(1280);
+
+    // Coordinate click works without selector
+    const clickRes = await handler.handleMessage({
+      jsonrpc: '2.0',
+      id: 41,
+      method: 'tools/call',
+      params: { name: 'webview_click', arguments: { projectId: 'proj-web', x: 120, y: 200 } }
+    });
+    expect(clickRes.response?.error).toBeUndefined();
+    expect(clickMock).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'proj-web', x: 120, y: 200 }));
+
+    // Scroll works & respects paused safety policy
+    const scrollRes = await handler.handleMessage({
+      jsonrpc: '2.0',
+      id: 42,
+      method: 'tools/call',
+      params: { name: 'webview_scroll', arguments: { projectId: 'proj-web', direction: 'down', amount: 480 } }
+    });
+    expect(scrollRes.response?.error).toBeUndefined();
+    expect(scrollMock).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'proj-web', direction: 'down', amount: 480 }));
+
+    safetyPolicy.setPaused(true);
+    const pausedScroll = await handler.handleMessage({
+      jsonrpc: '2.0',
+      id: 43,
+      method: 'tools/call',
+      params: { name: 'webview_scroll', arguments: { projectId: 'proj-web', direction: 'down' } }
+    });
+    expect((pausedScroll.response?.result as { isError?: boolean }).isError).toBe(true);
+    expect(JSON.stringify(pausedScroll.response?.result)).toContain('AGENT_PAUSED');
+    safetyPolicy.setPaused(false);
+
+    // inline:false omits base64 image block when filePath exists
+    const metaOnlyShot = await handler.handleMessage({
+      jsonrpc: '2.0',
+      id: 44,
+      method: 'tools/call',
+      params: { name: 'webview_screenshot', arguments: { projectId: 'proj-web', inline: false } }
+    });
+    const contentBlocks = (metaOnlyShot.response?.result as { content: Array<{ type: string }> }).content;
+    expect(contentBlocks.map(b => b.type)).toEqual(['text']);
   });
 });
 

@@ -979,13 +979,35 @@ export class NeemoMcpStdioBridge {
         .map(line => line.slice(5).trim())
         .filter(Boolean);
       for (const dataLine of dataLines) {
-        this.output.write(`${dataLine}\n`);
+        await this.writeOutputLine(dataLine);
       }
       return;
     }
 
-    const singleLine = text.replace(/\r?\n/g, ' ').trim();
-    if (singleLine) this.output.write(`${singleLine}\n`);
+    const singleLine = (text.includes('\n') || text.includes('\r') ? text.replace(/\r?\n/g, ' ') : text).trim();
+    if (singleLine) {
+      await this.writeOutputLine(singleLine);
+    }
+  }
+
+  async writeOutputLine(line) {
+    const chunk = line.endsWith('\n') ? line : `${line}\n`;
+    const canContinue = this.output.write(chunk);
+    if (!canContinue && typeof this.output.once === 'function') {
+      await new Promise(resolve => {
+        let timer;
+        const done = () => {
+          if (timer) clearTimeout(timer);
+          this.output.off?.('drain', done);
+          this.output.off?.('close', done);
+          resolve();
+        };
+        this.output.once('drain', done);
+        this.output.once('close', done);
+        timer = setTimeout(done, 5000);
+        timer.unref?.();
+      });
+    }
   }
 
   async postWithAutoRecovery(rawLine) {

@@ -33,6 +33,10 @@ import {
 } from './cdp-client';
 import { analyzeMatchedStyles, type MatchedStylesAnalysis } from './css-cascade';
 import {
+  DEFAULT_MAX_INLINE_BASE64_CHARS,
+  optimizeScreenshot
+} from './screenshot-optimizer';
+import {
   capObjectResponse,
   containsRestrictedBrowserStorageAccess,
   redactNetworkDetails,
@@ -57,6 +61,65 @@ const MAX_BUFFERED_NETWORK = 1500;
 const DEFAULT_EVAL_TIMEOUT_MS = 10_000;
 const MAX_EVAL_TIMEOUT_MS = 30_000;
 
+/** Reusable inline DOM helper that resolves standard selectors with open Shadow DOM fallback. */
+const FIND_ELEMENT_JS = `const findEl = (sel) => {
+  const direct = document.querySelector(sel);
+  if (direct) return direct;
+  const q = [document.documentElement];
+  const seen = new Set();
+  while (q.length > 0 && seen.size < 2000) {
+    const n = q.shift();
+    if (!n || seen.has(n)) continue;
+    seen.add(n);
+    if (n.shadowRoot) {
+      const hit = n.shadowRoot.querySelector(sel);
+      if (hit) return hit;
+      const children = n.shadowRoot.querySelectorAll('*');
+      for (let i = 0; i < children.length && q.length < 2000; i++) {
+        if (children[i].shadowRoot) q.push(children[i]);
+      }
+    }
+    const hosts = n.querySelectorAll ? n.querySelectorAll('*') : [];
+    for (let i = 0; i < hosts.length && q.length < 2000; i++) {
+      if (hosts[i].shadowRoot) q.push(hosts[i]);
+    }
+  }
+  return null;
+};`;
+
+/** Build a compact JSON-serializable summary object for an inspected DOM element. */
+const ELEMENT_SUMMARY_JS = `const buildSummary = (el, r) => {
+  const round = n => Math.round(n * 100) / 100;
+  const rect = r || (el && el.getBoundingClientRect ? el.getBoundingClientRect() : null);
+  return el ? {
+    tag: el.tagName ? el.tagName.toLowerCase() : '',
+    id: el.id || '',
+    classes: Array.from(el.classList || []),
+    text: String(el.innerText !== undefined ? el.innerText : (el.textContent || '')).trim().slice(0, 200),
+    ...(typeof el.type === 'string' && el.type ? { type: el.type } : {}),
+    ...(typeof el.name === 'string' && el.name ? { name: el.name } : {}),
+    ...(typeof el.href === 'string' && el.href ? { href: el.href } : {}),
+    ...(typeof el.disabled === 'boolean' ? { disabled: el.disabled } : {}),
+    ...(rect ? {
+      rect: {
+        x: round(rect.x), y: round(rect.y), width: round(rect.width), height: round(rect.height),
+        top: round(rect.top), right: round(rect.right), bottom: round(rect.bottom), left: round(rect.left)
+      }
+    } : {})
+  } : null;
+};
+const describeLabel = (el) => {
+  if (!el) return { label: '', secret: false };
+  const field = el.matches && el.matches('input, textarea, select') ? el : null;
+  const labelEl = field && field.labels && field.labels[0];
+  const getAttr = name => (el.getAttribute ? el.getAttribute(name) : '');
+  const label = getAttr('aria-label') || (labelEl && labelEl.innerText) || (field ? field.placeholder : el.innerText)
+    || getAttr('title') || getAttr('name') || el.id || (el.tagName ? el.tagName.toLowerCase() : '');
+  const ac = (getAttr('autocomplete') || '').toLowerCase();
+  const secret = el.type === 'password' || ac.indexOf('one-time-code') >= 0 || ac.indexOf('cc-') === 0;
+  return { label: String(label || ''), secret: Boolean(secret) };
+};`;
+
 export interface WebViewAdbDriver {
   requireReadyDevice(deviceId: string): Promise<MirrorDeviceInfo>;
   getDeviceState(deviceId: string): Promise<MirrorDeviceStateSnapshot>;
@@ -66,7 +129,7 @@ export interface WebViewAdbDriver {
   getInputMethodState(deviceId: string): Promise<InputMethodState>;
 }
 
-export type AgentAction = 'click' | 'type' | 'navigate' | 'eval' | 'reload';
+export type AgentAction = 'click' | 'type' | 'scroll' | 'navigate' | 'eval' | 'reload';
 
 /** Where to draw the agent cursor (page CSS px) and what its bubble says. */
 export interface AgentPointerRequest {
@@ -103,10 +166,11 @@ const clip = (s: string, max: number) => {
 export function agentActivityText(input: {
   readonly action: AgentAction;
   readonly intent?: string;
-  /** click/type: the element's visible name; navigate: the URL or path. */
+  /** click/type/scroll: the element's visible name; navigate: the URL or path. */
   readonly label?: string;
   readonly text?: string;
   readonly secret?: boolean;
+  readonly direction?: 'up' | 'down' | 'left' | 'right';
 }): string {
   const intent = clip(input.intent ?? '', 80);
   if (intent) return intent;
@@ -114,6 +178,12 @@ export function agentActivityText(input: {
   if (input.action === 'navigate') return label ? `Opening ${clip(input.label ?? '', 50)}` : 'Opening a page';
   if (input.action === 'eval') return 'Running a script on the page';
   if (input.action === 'reload') return 'Reloading the page';
+  if (input.action === 'scroll') {
+    const dir = input.direction ?? '';
+    if (label && dir) return `Scrolling “${label}” ${dir}`;
+    if (label) return `Scrolling “${label}”`;
+    return dir ? `Scrolling ${dir}` : 'Scrolling';
+  }
   if (input.action === 'click') return label ? `Clicking “${label}”` : 'Clicking';
   const typed = input.secret ? '••••••' : `“${clip(input.text ?? '', 30)}”`;
   return label ? `Typing ${typed} into ${label}` : `Typing ${typed}`;
@@ -121,6 +191,15 @@ export function agentActivityText(input: {
 
 export interface DesktopBrowserTarget {
   readonly projectId: string;
+  /** True when backed by a real Chromium WebContents supporting CDP Input.dispatchMouseEvent. */
+  readonly supportsNativeInput?: boolean;
+  readonly isMinimized?: () => boolean;
+  readonly capturePageFast?: (opts?: { readonly format?: 'png' | 'jpeg'; readonly quality?: number }) => Promise<{
+    readonly dataBase64: string;
+    readonly mimeType: 'image/png' | 'image/jpeg';
+    readonly widthPx: number;
+    readonly heightPx: number;
+  }>;
   sendCommand<T = any>(method: string, params?: Record<string, unknown>): Promise<T>;
   onCdpEvent(listener: (method: string, params: any) => void): () => void;
   ensureDomAndCss?: () => Promise<void>;
@@ -238,6 +317,9 @@ interface ResolvedCdpTarget {
   readonly packageName?: string;
   readonly projectId?: string;
   readonly allowSensitiveData: boolean;
+  readonly supportsNativeInput?: boolean;
+  readonly isMinimized?: () => boolean;
+  readonly capturePageFast?: DesktopBrowserTarget['capturePageFast'];
   sendCommand<T = any>(method: string, params?: Record<string, unknown>, timeoutMs?: number): Promise<T>;
   onEvent(listener: (method: string, params: any) => void): () => void;
   ensureDomAndCss(): Promise<void>;
@@ -843,6 +925,9 @@ export class WebViewInspectorService {
         kind: 'desktop',
         projectId,
         allowSensitiveData,
+        supportsNativeInput: target.supportsNativeInput,
+        isMinimized: target.isMinimized,
+        capturePageFast: target.capturePageFast,
         pointAt: target.pointAt,
         // Electron's debugger.sendCommand never times out (a page paused at a breakpoint or showing alert() hangs it forever).
         sendCommand: (m, p, t) => withTimeout(target.sendCommand(m, p), t ?? 15_000, `CDP ${m} (the page may be paused in DevTools or showing a dialog)`),
@@ -1473,6 +1558,9 @@ export class WebViewInspectorService {
       readonly fullPage?: boolean;
       readonly format?: 'png' | 'jpeg' | 'webp';
       readonly quality?: number;
+      readonly maxWidth?: number;
+      readonly maxInlineBase64Chars?: number;
+      readonly saveToFile?: boolean;
     }
   ): Promise<{
     readonly dataBase64: string;
@@ -1485,12 +1573,57 @@ export class WebViewInspectorService {
     const format = args.format ?? 'png';
     const mimeType = `image/${format}` as 'image/png' | 'image/jpeg' | 'image/webp';
     const qualityPart = format !== 'png' && typeof args.quality === 'number' ? { quality: Math.round(args.quality) } : {};
+    const sourceTag = target.kind === 'desktop' ? 'neemo_desktop_browser' : 'android_webview';
+    const filePrefix = target.projectId ? `browser-${target.projectId}` : `wv-${target.deviceId ?? 'device'}`;
+
+    const captureCdp = async (cdpParams: Record<string, unknown>) => {
+      try {
+        return await target.sendCommand('Page.captureScreenshot', { ...cdpParams, optimizeForSpeed: true });
+      } catch {
+        return await target.sendCommand('Page.captureScreenshot', cdpParams);
+      }
+    };
+
+    const finalize = async (
+      dataBase64: string,
+      actualMime: 'image/png' | 'image/jpeg' | 'image/webp',
+      extraMeta: Record<string, unknown>,
+      dims?: { widthPx?: number; heightPx?: number }
+    ) => {
+      const opt = await optimizeScreenshot({
+        dataBase64,
+        mimeType: actualMime,
+        widthPx: dims?.widthPx,
+        heightPx: dims?.heightPx,
+        maxWidth: args.maxWidth,
+        maxInlineBase64Chars: args.maxInlineBase64Chars ?? DEFAULT_MAX_INLINE_BASE64_CHARS,
+        quality: args.quality,
+        saveToFile: args.saveToFile,
+        filePrefix
+      });
+      return {
+        dataBase64: opt.dataBase64,
+        mimeType: opt.mimeType as 'image/png' | 'image/jpeg' | 'image/webp',
+        metadata: {
+          ...extraMeta,
+          mimeType: opt.mimeType,
+          ...(opt.widthPx ? { widthPx: opt.widthPx } : {}),
+          ...(opt.heightPx ? { heightPx: opt.heightPx } : {}),
+          ...(opt.originalWidthPx ? { originalWidthPx: opt.originalWidthPx } : {}),
+          ...(opt.originalHeightPx ? { originalHeightPx: opt.originalHeightPx } : {}),
+          ...(opt.filePath ? { filePath: opt.filePath } : {}),
+          ...(opt.inlineOptimized ? { inlineOptimized: true, originalBytes: opt.originalBytes, inlineBytes: opt.inlineBytes } : {}),
+          source: sourceTag
+        }
+      };
+    };
 
     if (args.selector) {
       const rectScript = `((sel) => {
+        ${FIND_ELEMENT_JS}
         let el;
         try {
-          el = document.querySelector(sel);
+          el = findEl(sel);
         } catch (err) {
           return { selectorError: String(err && err.message ? err.message : err) };
         }
@@ -1526,7 +1659,7 @@ export class WebViewInspectorService {
 
       let cap: any;
       try {
-        cap = await target.sendCommand('Page.captureScreenshot', {
+        cap = await captureCdp({
           format,
           ...qualityPart,
           clip,
@@ -1535,26 +1668,21 @@ export class WebViewInspectorService {
       } catch {
         // Fallback for older WebViews without captureBeyondViewport: scroll into view and clip in viewport coords
         const scrollScript = `(() => {
-          const el = document.querySelector(${JSON.stringify(args.selector)});
-          if (el) el.scrollIntoView({ block: 'center', inline: 'center' });
+          ${FIND_ELEMENT_JS}
+          const el = findEl(${JSON.stringify(args.selector)});
+          if (el) el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
           const r = el ? el.getBoundingClientRect() : { left: 0, top: 0, width: 0, height: 0 };
           return { x: Math.max(0, r.left), y: Math.max(0, r.top), width: r.width, height: r.height, scale: 1 };
         })()`;
         const scrolled = await target.sendCommand('Runtime.evaluate', { expression: scrollScript, returnByValue: true });
         const vClip = scrolled?.result?.value || clip;
-        cap = await target.sendCommand('Page.captureScreenshot', { format, ...qualityPart, clip: vClip });
+        cap = await captureCdp({ format, ...qualityPart, clip: vClip });
       }
 
-      return {
-        dataBase64: String(cap?.data || ''),
-        mimeType,
-        metadata: {
-          mimeType,
-          selector: args.selector,
-          clip: { x: Math.round(clip.x), y: Math.round(clip.y), width: Math.round(clip.width), height: Math.round(clip.height) },
-          source: target.kind === 'desktop' ? 'neemo_desktop_browser' : 'android_webview'
-        }
-      };
+      return await finalize(String(cap?.data || ''), mimeType, {
+        selector: args.selector,
+        clip: { x: Math.round(clip.x), y: Math.round(clip.y), width: Math.round(clip.width), height: Math.round(clip.height) }
+      });
     }
 
     if (args.fullPage) {
@@ -1562,39 +1690,50 @@ export class WebViewInspectorService {
       const content = metrics?.cssContentSize || metrics?.contentSize;
       if (content && content.width > 0 && content.height > 0) {
         try {
-          const cap = await target.sendCommand('Page.captureScreenshot', {
+          const cap = await captureCdp({
             format,
             ...qualityPart,
             clip: { x: 0, y: 0, width: content.width, height: content.height, scale: 1 },
             captureBeyondViewport: true
           });
-          return {
-            dataBase64: String(cap?.data || ''),
-            mimeType,
-            metadata: {
-              mimeType,
-              fullPage: true,
-              width: Math.round(content.width),
-              height: Math.round(content.height),
-              source: target.kind === 'desktop' ? 'neemo_desktop_browser' : 'android_webview'
-            }
-          };
+          return await finalize(String(cap?.data || ''), mimeType, {
+            fullPage: true,
+            width: Math.round(content.width),
+            height: Math.round(content.height)
+          });
         } catch {
           /* fall through to viewport screenshot */
         }
       }
     }
 
-    const cap = await target.sendCommand('Page.captureScreenshot', { format, ...qualityPart });
-    return {
-      dataBase64: String(cap?.data || ''),
-      mimeType,
-      metadata: {
-        mimeType,
-        fullPage: false,
-        source: target.kind === 'desktop' ? 'neemo_desktop_browser' : 'android_webview'
+    const fastFormat = format === 'jpeg' ? 'jpeg' : 'png';
+    if (target.isMinimized?.() && target.capturePageFast) {
+      const fast = await target.capturePageFast({ format: fastFormat, quality: args.quality });
+      return await finalize(fast.dataBase64, fast.mimeType, { fullPage: false, captureMode: 'fast_page_minimized' }, fast);
+    }
+
+    if (target.capturePageFast) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const winner = await Promise.race([
+          captureCdp({ format, ...qualityPart }).then(cap => ({ kind: 'cdp' as const, cap })),
+          new Promise<{ kind: 'timeout' }>(resolve => {
+            timer = setTimeout(() => resolve({ kind: 'timeout' }), 2000);
+          })
+        ]);
+        if (winner.kind === 'timeout') {
+          const fast = await target.capturePageFast({ format: fastFormat, quality: args.quality });
+          return await finalize(fast.dataBase64, fast.mimeType, { fullPage: false, captureMode: 'fast_page_fallback' }, fast);
+        }
+        return await finalize(String(winner.cap?.data || ''), mimeType, { fullPage: false });
+      } finally {
+        if (timer) clearTimeout(timer);
       }
-    };
+    }
+
+    const cap = await captureCdp({ format, ...qualityPart });
+    return await finalize(String(cap?.data || ''), mimeType, { fullPage: false });
   }
 
   public async getConsole(
@@ -1662,18 +1801,21 @@ export class WebViewInspectorService {
     try {
       const res = await target.sendCommand('Runtime.evaluate', {
         expression: `((sel) => {
+          ${FIND_ELEMENT_JS}
+          ${ELEMENT_SUMMARY_JS}
           let el;
-          try { el = document.querySelector(sel); } catch { return null; }
+          try { el = findEl(sel); } catch { return null; }
           if (!el) return null;
           try { el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); } catch {}
           const r = el.getBoundingClientRect();
-          const field = el.matches('input, textarea, select') ? el : null;
-          const labelEl = field && field.labels && field.labels[0];
-          const label = el.getAttribute('aria-label') || (labelEl && labelEl.innerText) || (field ? field.placeholder : el.innerText)
-            || el.getAttribute('title') || el.getAttribute('name') || el.id || el.tagName.toLowerCase();
-          const ac = (el.getAttribute('autocomplete') || '').toLowerCase();
-          const secret = el.type === 'password' || ac.includes('one-time-code') || ac.startsWith('cc-');
-          return { x: r.left + r.width / 2, y: r.top + r.height / 2, label: String(label || ''), secret };
+          const vw = window.innerWidth || document.documentElement.clientWidth || 1280;
+          const vh = window.innerHeight || document.documentElement.clientHeight || 720;
+          const rawX = r.left + r.width / 2;
+          const rawY = r.top + r.height / 2;
+          const x = Math.max(1, Math.min(vw - 1, rawX));
+          const y = Math.max(1, Math.min(vh - 1, rawY));
+          const desc = describeLabel(el);
+          return { x, y, label: desc.label, secret: desc.secret };
         })(${JSON.stringify(selector)})`,
         returnByValue: true
       });
@@ -1688,55 +1830,244 @@ export class WebViewInspectorService {
   }
 
   public async click(
-    args: TargetSelectorInput & { readonly selector: string; readonly agentName?: string; readonly intent?: string }
-  ): Promise<Record<string, unknown>> {
-    const selector = args.selector.trim();
-    if (!selector) {
-      throw new ValidationError('Provide a non-empty CSS selector for webview_click.');
+    args: TargetSelectorInput & {
+      readonly selector?: string;
+      readonly x?: number;
+      readonly y?: number;
+      readonly agentName?: string;
+      readonly intent?: string;
     }
+  ): Promise<Record<string, unknown>> {
+    const selector = args.selector?.trim() || undefined;
+    const hasCoords = typeof args.x === 'number' && Number.isFinite(args.x) && typeof args.y === 'number' && Number.isFinite(args.y);
+    if (!selector && !hasCoords) {
+      throw new ValidationError('Provide either a non-empty CSS selector or finite (x, y) coordinates for webview_click.');
+    }
+
     const target = await this.resolveTarget(args);
-    await this.showAgentPointer(target, selector, 'click', { agentName: args.agentName, intent: args.intent });
+    const round = (n: number) => Math.round(n * 100) / 100;
 
-    const script = `((sel) => {
-      let el;
-      try {
-        el = document.querySelector(sel);
-      } catch (err) {
-        return { selectorError: String(err && err.message ? err.message : err) };
+    if (target.supportsNativeInput) {
+      let cx = 0;
+      let cy = 0;
+      let label = '';
+      let secret = false;
+      let elementSummary: Record<string, unknown> | null = null;
+      let obscuredBy: string | undefined;
+
+      if (selector) {
+        const locateScript = `((sel) => {
+          ${FIND_ELEMENT_JS}
+          ${ELEMENT_SUMMARY_JS}
+          let el;
+          try {
+            el = findEl(sel);
+          } catch (err) {
+            return { selectorError: String(err && err.message ? err.message : err) };
+          }
+          if (!el) return { found: false };
+          let r = el.getBoundingClientRect();
+          const vw = window.innerWidth || document.documentElement.clientWidth || 1280;
+          const vh = window.innerHeight || document.documentElement.clientHeight || 720;
+          if (r.bottom <= 0 || r.top >= vh || r.right <= 0 || r.left >= vw || r.top < 0 || r.bottom > vh) {
+            if (typeof el.scrollIntoView === 'function') {
+              try {
+                el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+              } catch {
+                try { el.scrollIntoView(true); } catch {}
+              }
+              r = el.getBoundingClientRect();
+            }
+          }
+          if (!(r.width > 0 && r.height > 0)) {
+            return { found: true, zeroSize: true, width: r.width, height: r.height, element: buildSummary(el, r) };
+          }
+          const x = Math.max(1, Math.min(vw - 1, r.left + r.width / 2));
+          const y = Math.max(1, Math.min(vh - 1, r.top + r.height / 2));
+          const hit = document.elementFromPoint(x, y);
+          const sameBranch = hit && (el === hit || el.contains(hit) || hit.contains(el));
+          const obscured = hit && !sameBranch ? (hit.tagName.toLowerCase() + (hit.id ? '#' + hit.id : '')) : undefined;
+          const desc = describeLabel(el);
+          return {
+            found: true,
+            x,
+            y,
+            label: desc.label,
+            secret: desc.secret,
+            obscured,
+            element: buildSummary(el, r)
+          };
+        })(${JSON.stringify(selector)})`;
+
+        const loc = await target.sendCommand('Runtime.evaluate', { expression: locateScript, returnByValue: true });
+        if (loc?.exceptionDetails) throw new ProtocolError(formatCdpException(loc.exceptionDetails));
+        const val = loc?.result?.value;
+        if (val?.selectorError) throw new ValidationError(`Invalid CSS selector "${selector}": ${val.selectorError}`);
+        if (!val?.found) throw new UiElementNotFoundError(`CSS selector "${selector}"`);
+        if (val?.zeroSize) {
+          throw new ValidationError(`Element "${selector}" has zero rendered size (${val.width}x${val.height}) and cannot be clicked.`);
+        }
+        cx = Number(val.x);
+        cy = Number(val.y);
+        label = String(val.label || '');
+        secret = Boolean(val.secret);
+        elementSummary = val.element ?? null;
+        if (val.obscured) obscuredBy = String(val.obscured);
+      } else {
+        cx = Number(args.x);
+        cy = Number(args.y);
+        const probeScript = `((x, y) => {
+          ${ELEMENT_SUMMARY_JS}
+          const el = document.elementFromPoint(x, y);
+          if (!el) return null;
+          const desc = describeLabel(el);
+          return { label: desc.label, secret: desc.secret, element: buildSummary(el) };
+        })(${JSON.stringify(cx)}, ${JSON.stringify(cy)})`;
+        const probe = await target.sendCommand('Runtime.evaluate', { expression: probeScript, returnByValue: true }).catch(() => null);
+        const pVal = probe?.result?.value;
+        if (pVal) {
+          label = String(pVal.label || '');
+          secret = Boolean(pVal.secret);
+          elementSummary = pVal.element ?? null;
+        }
       }
+
+      if (target.pointAt) {
+        const message = agentActivityText({ action: 'click', intent: args.intent, label, secret });
+        await target.pointAt({ x: cx, y: cy, action: 'click', agent: args.agentName, message }).catch(() => undefined);
+      }
+
+      await target.sendCommand('Input.dispatchMouseEvent', {
+        type: 'mouseMoved',
+        x: cx,
+        y: cy,
+        pointerType: 'mouse'
+      });
+      await target.sendCommand('Input.dispatchMouseEvent', {
+        type: 'mousePressed',
+        x: cx,
+        y: cy,
+        button: 'left',
+        buttons: 1,
+        clickCount: 1,
+        pointerType: 'mouse'
+      });
+      await target.sendCommand('Input.dispatchMouseEvent', {
+        type: 'mouseReleased',
+        x: cx,
+        y: cy,
+        button: 'left',
+        buttons: 0,
+        clickCount: 1,
+        pointerType: 'mouse'
+      });
+
+      return capObjectResponse({
+        ...(selector ? { selector } : {}),
+        x: round(cx),
+        y: round(cy),
+        clicked: true,
+        trustedInput: true,
+        ...(obscuredBy ? { hitObscuredBy: obscuredBy } : {}),
+        ...(elementSummary ? { element: normalizeElementSummary(elementSummary) } : {})
+      });
+    }
+
+    if (selector) {
+      await this.showAgentPointer(target, selector, 'click', { agentName: args.agentName, intent: args.intent });
+
+      const script = `((sel) => {
+        ${FIND_ELEMENT_JS}
+        ${ELEMENT_SUMMARY_JS}
+        let el;
+        try {
+          el = findEl(sel);
+        } catch (err) {
+          return { selectorError: String(err && err.message ? err.message : err) };
+        }
+        if (!el) return { found: false };
+
+        if (typeof el.scrollIntoView === 'function') {
+          try {
+            el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+          } catch {
+            try { el.scrollIntoView(true); } catch {}
+          }
+        }
+        if (typeof el.focus === 'function') {
+          try {
+            el.focus({ preventScroll: true });
+          } catch {
+            try { el.focus(); } catch {}
+          }
+        }
+
+        const r = el.getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        const mouseInit = { bubbles: true, cancelable: true, view: window, clientX: cx, clientY: cy, button: 0 };
+
+        if (typeof PointerEvent === 'function') {
+          try {
+            el.dispatchEvent(new PointerEvent('pointerdown', { ...mouseInit, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+          } catch {}
+        }
+        el.dispatchEvent(new MouseEvent('mousedown', mouseInit));
+        if (typeof PointerEvent === 'function') {
+          try {
+            el.dispatchEvent(new PointerEvent('pointerup', { ...mouseInit, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+          } catch {}
+        }
+        el.dispatchEvent(new MouseEvent('mouseup', mouseInit));
+        if (typeof el.click === 'function') {
+          el.click();
+        } else {
+          el.dispatchEvent(new MouseEvent('click', mouseInit));
+        }
+
+        return {
+          found: true,
+          element: buildSummary(el, r)
+        };
+      })(${JSON.stringify(selector)})`;
+
+      const res = await target.sendCommand('Runtime.evaluate', {
+        expression: script,
+        returnByValue: true,
+        userGesture: true
+      });
+      if (res?.exceptionDetails) throw new ProtocolError(formatCdpException(res.exceptionDetails));
+      const val = res?.result?.value;
+      if (val?.selectorError) throw new ValidationError(`Invalid CSS selector "${selector}": ${val.selectorError}`);
+      if (!val?.found) throw new UiElementNotFoundError(`CSS selector "${selector}"`);
+
+      return capObjectResponse({
+        selector,
+        clicked: true,
+        element: normalizeElementSummary(val.element)
+      });
+    }
+
+    const cx = Number(args.x);
+    const cy = Number(args.y);
+    if (target.pointAt) {
+      const message = agentActivityText({ action: 'click', intent: args.intent });
+      await target.pointAt({ x: cx, y: cy, action: 'click', agent: args.agentName, message }).catch(() => undefined);
+    }
+    const coordScript = `((x, y) => {
+      ${ELEMENT_SUMMARY_JS}
+      const el = document.elementFromPoint(x, y);
       if (!el) return { found: false };
-
-      if (typeof el.scrollIntoView === 'function') {
-        try {
-          el.scrollIntoView({ block: 'center', inline: 'center' });
-        } catch {
-          try { el.scrollIntoView(true); } catch {}
-        }
-      }
       if (typeof el.focus === 'function') {
-        try {
-          el.focus({ preventScroll: true });
-        } catch {
-          try { el.focus(); } catch {}
-        }
+        try { el.focus({ preventScroll: true }); } catch {}
       }
-
-      const round = n => Math.round(n * 100) / 100;
-      const r = el.getBoundingClientRect();
-      const cx = r.left + r.width / 2;
-      const cy = r.top + r.height / 2;
-      const mouseInit = { bubbles: true, cancelable: true, view: window, clientX: cx, clientY: cy, button: 0 };
-
+      const mouseInit = { bubbles: true, cancelable: true, view: window, clientX: x, clientY: y, button: 0 };
       if (typeof PointerEvent === 'function') {
-        try {
-          el.dispatchEvent(new PointerEvent('pointerdown', { ...mouseInit, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
-        } catch {}
+        try { el.dispatchEvent(new PointerEvent('pointerdown', { ...mouseInit, pointerId: 1, pointerType: 'mouse', isPrimary: true })); } catch {}
       }
       el.dispatchEvent(new MouseEvent('mousedown', mouseInit));
       if (typeof PointerEvent === 'function') {
-        try {
-          el.dispatchEvent(new PointerEvent('pointerup', { ...mouseInit, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
-        } catch {}
+        try { el.dispatchEvent(new PointerEvent('pointerup', { ...mouseInit, pointerId: 1, pointerType: 'mouse', isPrimary: true })); } catch {}
       }
       el.dispatchEvent(new MouseEvent('mouseup', mouseInit));
       if (typeof el.click === 'function') {
@@ -1744,38 +2075,22 @@ export class WebViewInspectorService {
       } else {
         el.dispatchEvent(new MouseEvent('click', mouseInit));
       }
-
-      return {
-        found: true,
-        element: {
-          tag: el.tagName ? el.tagName.toLowerCase() : '',
-          id: el.id || '',
-          classes: Array.from(el.classList || []),
-          text: String(el.innerText ?? el.textContent ?? '').trim().slice(0, 200),
-          ...(typeof el.type === 'string' && el.type ? { type: el.type } : {}),
-          ...(typeof el.name === 'string' && el.name ? { name: el.name } : {}),
-          ...(typeof el.href === 'string' && el.href ? { href: el.href } : {}),
-          ...(typeof el.disabled === 'boolean' ? { disabled: el.disabled } : {}),
-          rect: {
-            x: round(r.x), y: round(r.y), width: round(r.width), height: round(r.height),
-            top: round(r.top), right: round(r.right), bottom: round(r.bottom), left: round(r.left)
-          }
-        }
-      };
-    })(${JSON.stringify(selector)})`;
+      return { found: true, element: buildSummary(el) };
+    })(${JSON.stringify(cx)}, ${JSON.stringify(cy)})`;
 
     const res = await target.sendCommand('Runtime.evaluate', {
-      expression: script,
+      expression: coordScript,
       returnByValue: true,
       userGesture: true
     });
     if (res?.exceptionDetails) throw new ProtocolError(formatCdpException(res.exceptionDetails));
     const val = res?.result?.value;
-    if (val?.selectorError) throw new ValidationError(`Invalid CSS selector "${selector}": ${val.selectorError}`);
-    if (!val?.found) throw new UiElementNotFoundError(`CSS selector "${selector}"`);
-
+    if (!val?.found) {
+      throw new UiElementNotFoundError(`element at coordinates (${cx}, ${cy})`);
+    }
     return capObjectResponse({
-      selector,
+      x: round(cx),
+      y: round(cy),
       clicked: true,
       element: normalizeElementSummary(val.element)
     });
@@ -1802,9 +2117,10 @@ export class WebViewInspectorService {
     await this.showAgentPointer(target, selector, 'type', { agentName: args.agentName, intent: args.intent, text });
 
     const script = `((sel, txt, shouldClear, shouldSubmit) => {
+      ${FIND_ELEMENT_JS}
       let el;
       try {
-        el = document.querySelector(sel);
+        el = findEl(sel);
       } catch (err) {
         return { selectorError: String(err && err.message ? err.message : err) };
       }
@@ -1832,7 +2148,7 @@ export class WebViewInspectorService {
 
       if (typeof targetEl.scrollIntoView === 'function') {
         try {
-          targetEl.scrollIntoView({ block: 'center', inline: 'center' });
+          targetEl.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
         } catch {
           try { targetEl.scrollIntoView(true); } catch {}
         }
@@ -1960,6 +2276,218 @@ export class WebViewInspectorService {
       submitted: submit,
       ...(submit ? { formSubmitted: Boolean(val.formSubmitted) } : {}),
       element: normalizeElementSummary(val.element)
+    });
+  }
+
+  public async scroll(
+    args: TargetSelectorInput & {
+      readonly selector?: string;
+      readonly x?: number;
+      readonly y?: number;
+      readonly direction?: 'up' | 'down' | 'left' | 'right';
+      readonly amount?: number;
+      readonly deltaX?: number;
+      readonly deltaY?: number;
+      readonly agentName?: string;
+      readonly intent?: string;
+    }
+  ): Promise<Record<string, unknown>> {
+    const selector = args.selector?.trim() || undefined;
+    const hasExplicitDelta =
+      (typeof args.deltaX === 'number' && Number.isFinite(args.deltaX)) ||
+      (typeof args.deltaY === 'number' && Number.isFinite(args.deltaY));
+    const amount = Math.max(1, Math.min(5000, Math.round(typeof args.amount === 'number' && Number.isFinite(args.amount) ? args.amount : 480)));
+
+    let dx = 0;
+    let dy = 0;
+    let direction: 'up' | 'down' | 'left' | 'right';
+    if (hasExplicitDelta) {
+      dx = typeof args.deltaX === 'number' && Number.isFinite(args.deltaX) ? Math.round(args.deltaX) : 0;
+      dy = typeof args.deltaY === 'number' && Number.isFinite(args.deltaY) ? Math.round(args.deltaY) : 0;
+      direction =
+        args.direction ??
+        (Math.abs(dy) >= Math.abs(dx) ? (dy >= 0 ? 'down' : 'up') : dx >= 0 ? 'right' : 'left');
+    } else {
+      direction = args.direction ?? 'down';
+      if (direction === 'down') dy = amount;
+      else if (direction === 'up') dy = -amount;
+      else if (direction === 'right') dx = amount;
+      else dx = -amount;
+    }
+
+    const target = await this.resolveTarget(args);
+    const hasCoords = typeof args.x === 'number' && Number.isFinite(args.x) && typeof args.y === 'number' && Number.isFinite(args.y);
+
+    const scrollContainerHelpers = `
+      const isScrollable = (node, axis) => {
+        if (!node || node === document || node === window) return false;
+        const st = window.getComputedStyle(node);
+        if (axis === 'y') {
+          return /(auto|scroll|overlay)/.test(st.overflowY) && node.scrollHeight > node.clientHeight + 1;
+        }
+        return /(auto|scroll|overlay)/.test(st.overflowX) && node.scrollWidth > node.clientWidth + 1;
+      };
+      const findScrollContainer = (startNode, axis) => {
+        let cur = startNode;
+        while (cur && cur !== document.documentElement && cur !== document.body) {
+          if (isScrollable(cur, axis)) return cur;
+          cur = cur.parentElement || (cur.getRootNode && cur.getRootNode().host) || null;
+        }
+        return document.scrollingElement || document.documentElement || document.body;
+      };
+      const readMetrics = (container) => {
+        const root = document.scrollingElement || document.documentElement || document.body;
+        const c = container || root;
+        const isRoot = !c || c === root || c === document.body;
+        const top = isRoot ? (window.scrollY ?? root?.scrollTop ?? 0) : c.scrollTop;
+        const left = isRoot ? (window.scrollX ?? root?.scrollLeft ?? 0) : c.scrollLeft;
+        const scrollHeight = c ? c.scrollHeight : 0;
+        const clientHeight = isRoot ? (window.innerHeight || c?.clientHeight || 0) : c.clientHeight;
+        const scrollWidth = c ? c.scrollWidth : 0;
+        const clientWidth = isRoot ? (window.innerWidth || c?.clientWidth || 0) : c.clientWidth;
+        return {
+          scrollTop: Math.round(top),
+          scrollLeft: Math.round(left),
+          scrollHeight: Math.round(scrollHeight),
+          clientHeight: Math.round(clientHeight),
+          scrollWidth: Math.round(scrollWidth),
+          clientWidth: Math.round(clientWidth),
+          atTop: top <= 1,
+          atBottom: top + clientHeight >= scrollHeight - 2,
+          canScrollMore: dx !== 0 ? (dx > 0 ? left + clientWidth < scrollWidth - 2 : left > 1) : (dy > 0 ? top + clientHeight < scrollHeight - 2 : top > 1),
+          containerTag: c && c.tagName ? c.tagName.toLowerCase() : 'document',
+          containerId: c && c.id ? c.id : ''
+        };
+      };
+    `;
+
+    const prepareScript = `((sel, hasXY, inX, inY, dx, dy) => {
+      ${FIND_ELEMENT_JS}
+      ${ELEMENT_SUMMARY_JS}
+      ${scrollContainerHelpers}
+      const vw = window.innerWidth || document.documentElement.clientWidth || 1280;
+      const vh = window.innerHeight || document.documentElement.clientHeight || 720;
+      let el = null;
+      if (sel) {
+        try {
+          el = findEl(sel);
+        } catch (err) {
+          return { selectorError: String(err && err.message ? err.message : err) };
+        }
+        if (!el) return { found: false };
+      }
+
+      let px = hasXY ? Math.max(1, Math.min(vw - 1, inX)) : vw / 2;
+      let py = hasXY ? Math.max(1, Math.min(vh - 1, inY)) : vh / 2;
+      if (el && !hasXY) {
+        let r = el.getBoundingClientRect();
+        if (r.bottom <= 0 || r.top >= vh || r.right <= 0 || r.left >= vw) {
+          try { el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); } catch {}
+          r = el.getBoundingClientRect();
+        }
+        px = Math.max(1, Math.min(vw - 1, r.left + r.width / 2));
+        py = Math.max(1, Math.min(vh - 1, r.top + r.height / 2));
+      }
+
+      const axis = Math.abs(dy) >= Math.abs(dx) ? 'y' : 'x';
+      const hitNode = el || document.elementFromPoint(px, py);
+      const container = findScrollContainer(hitNode, axis);
+      const before = readMetrics(container);
+      const desc = describeLabel(el);
+      return { found: true, px, py, label: desc.label, before };
+    })(${JSON.stringify(selector ?? null)}, ${JSON.stringify(hasCoords)}, ${JSON.stringify(hasCoords ? Number(args.x) : 0)}, ${JSON.stringify(hasCoords ? Number(args.y) : 0)}, ${JSON.stringify(dx)}, ${JSON.stringify(dy)})`;
+
+    const prepRes = await target.sendCommand('Runtime.evaluate', { expression: prepareScript, returnByValue: true });
+    if (prepRes?.exceptionDetails) throw new ProtocolError(formatCdpException(prepRes.exceptionDetails));
+    const prep = prepRes?.result?.value;
+    if (prep?.selectorError) throw new ValidationError(`Invalid CSS selector "${selector}": ${prep.selectorError}`);
+    if (selector && !prep?.found) throw new UiElementNotFoundError(`CSS selector "${selector}"`);
+
+    const px = Number(prep?.px ?? 200);
+    const py = Number(prep?.py ?? 200);
+    const before = prep?.before ?? { scrollTop: 0, scrollLeft: 0 };
+
+    if (target.pointAt) {
+      const message = agentActivityText({ action: 'scroll', intent: args.intent, label: prep?.label, direction });
+      await target.pointAt({ x: px, y: py, action: 'scroll', agent: args.agentName, message }).catch(() => undefined);
+    }
+
+    if (target.supportsNativeInput) {
+      await target.sendCommand('Input.dispatchMouseEvent', {
+        type: 'mouseWheel',
+        x: px,
+        y: py,
+        deltaX: dx,
+        deltaY: dy,
+        pointerType: 'mouse'
+      });
+      await new Promise(r => setTimeout(r, 60));
+    }
+
+    const commitScript = `((sel, px, py, dx, dy, prevTop, prevLeft, allowFallback) => {
+      ${FIND_ELEMENT_JS}
+      ${scrollContainerHelpers}
+      const axis = Math.abs(dy) >= Math.abs(dx) ? 'y' : 'x';
+      const el = sel ? findEl(sel) : null;
+      const hitNode = el || document.elementFromPoint(px, py);
+      const container = findScrollContainer(hitNode, axis);
+      const afterWheel = readMetrics(container);
+      const movedWheel = afterWheel.scrollTop !== prevTop || afterWheel.scrollLeft !== prevLeft;
+
+      if (!movedWheel && allowFallback) {
+        const root = document.scrollingElement || document.documentElement || document.body;
+        if (!container || container === root || container === document.body) {
+          if (typeof window.scrollBy === 'function') {
+            try {
+              window.scrollBy({ left: dx, top: dy, behavior: 'instant' });
+            } catch {
+              window.scrollBy(dx, dy);
+            }
+          }
+          if (root) {
+            if (dx) root.scrollLeft += dx;
+            if (dy) root.scrollTop += dy;
+          }
+        } else if (typeof container.scrollBy === 'function') {
+          try {
+            container.scrollBy({ left: dx, top: dy, behavior: 'instant' });
+          } catch {
+            container.scrollLeft += dx;
+            container.scrollTop += dy;
+          }
+        } else {
+          container.scrollLeft += dx;
+          container.scrollTop += dy;
+        }
+      }
+
+      const finalMetrics = readMetrics(container);
+      return {
+        ...finalMetrics,
+        usedFallback: !movedWheel && allowFallback,
+        movedByX: Math.round(finalMetrics.scrollLeft - prevLeft),
+        movedByY: Math.round(finalMetrics.scrollTop - prevTop)
+      };
+    })(${JSON.stringify(selector ?? null)}, ${JSON.stringify(px)}, ${JSON.stringify(py)}, ${JSON.stringify(dx)}, ${JSON.stringify(dy)}, ${JSON.stringify(Number(before.scrollTop ?? 0))}, ${JSON.stringify(Number(before.scrollLeft ?? 0))}, true)`;
+
+    const finRes = await target.sendCommand('Runtime.evaluate', {
+      expression: commitScript,
+      returnByValue: true,
+      userGesture: true
+    });
+    if (finRes?.exceptionDetails) throw new ProtocolError(formatCdpException(finRes.exceptionDetails));
+    const fin = finRes?.result?.value ?? {};
+
+    const round = (n: number) => Math.round(n * 100) / 100;
+    return capObjectResponse({
+      scrolled: true,
+      ...(selector ? { selector } : {}),
+      direction,
+      deltaX: dx,
+      deltaY: dy,
+      x: round(px),
+      y: round(py),
+      ...fin
     });
   }
 

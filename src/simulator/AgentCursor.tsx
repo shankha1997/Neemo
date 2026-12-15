@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 
-export const AGENT_ACTIONS = ['click', 'type', 'navigate', 'eval', 'reload'] as const;
+export const AGENT_ACTIONS = ['click', 'type', 'scroll', 'navigate', 'eval', 'reload'] as const;
 export type AgentAction = (typeof AGENT_ACTIONS)[number];
 
 /** Pill text after the agent's name. */
 const VERBS: Record<AgentAction, string> = {
   click: 'clicking',
   type: 'typing',
+  scroll: 'scrolling',
   navigate: 'navigating',
   eval: 'running a script',
   reload: 'reloading'
@@ -79,8 +80,8 @@ export function AgentCursor({ pointer }: { pointer: AgentPointer | null }) {
           className={`sim-agent-cursor${flipX ? ' flip-x' : ''}${flipY ? ' flip-y' : ''}${flipB ? ' flip-b' : ''}`}
           style={{ transform: `translate(${pointer.x}px, ${pointer.y}px)`, transitionDuration: `${pointer.durationMs}ms` }}
         >
-          {/* Ripple on arrival, only where something is pressed. */}
-          {(pointer.action === 'click' || pointer.action === 'type') && (
+          {/* Ripple on arrival for interactive pointer actions. */}
+          {(pointer.action === 'click' || pointer.action === 'type' || pointer.action === 'scroll') && (
             <span key={pointer.seq} className="sim-agent-ripple" style={{ animationDelay: `${pointer.durationMs}ms` }} />
           )}
           <svg width="22" height="22" viewBox="0 0 24 24">

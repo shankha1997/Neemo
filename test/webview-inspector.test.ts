@@ -927,4 +927,147 @@ describe('agent cursor for every browser action', () => {
     ]);
     expect(calls.indexOf('point eval claude-code Running a script on the page x=undefined')).toBeLessThan(calls.indexOf('Runtime.evaluate'));
   });
+
+  it('uses trusted CDP Input.dispatchMouseEvent when desktop target supports native input (selector & coordinates)', async () => {
+    const events: string[] = [];
+    const desktopTarget: DesktopBrowserTarget = {
+      projectId: 'proj-web',
+      supportsNativeInput: true,
+      sendCommand: (async (method: string, params?: Record<string, unknown>) => {
+        if (method === 'Runtime.evaluate') {
+          const expr = String(params?.['expression'] ?? '');
+          expect(expr).not.toContain('dispatchEvent');
+          if (!expr.includes('zeroSize')) {
+            events.push('probe-coords');
+            return { result: { value: { label: 'Canvas', secret: false, element: { tag: 'canvas', id: 'cv', classes: [], text: '' } } } };
+          }
+          events.push('locate-selector');
+          return {
+            result: {
+              value: {
+                found: true,
+                x: 120,
+                y: 240,
+                label: 'Submit',
+                secret: false,
+                element: { tag: 'button', id: 'submit', classes: [], text: 'Submit' }
+              }
+            }
+          };
+        }
+        if (method === 'Input.dispatchMouseEvent') {
+          events.push(`cdp:${params?.['type']}@${params?.['x']},${params?.['y']}`);
+          return {};
+        }
+        return {};
+      }) as DesktopBrowserTarget['sendCommand'],
+      onCdpEvent: () => () => undefined,
+      getConsoleLogs: () => [],
+      getNetworkRequests: () => [],
+      getNetworkDetails: async () => null,
+      getUrl: () => 'http://localhost:3000/',
+      pointAt: async ({ x, y, action }) => {
+        events.push(`point:${action}@${x},${y}`);
+      }
+    };
+    const inspector = new WebViewInspectorService({ adb: {} as WebViewAdbDriver, desktop: { getTarget: async () => desktopTarget } });
+
+    const r1 = await inspector.click({ projectId: 'proj-web', selector: '#submit', agentName: 'claude-code' });
+    expect(r1['clicked']).toBe(true);
+    expect(r1['trustedInput']).toBe(true);
+    expect(events).toEqual([
+      'locate-selector',
+      'point:click@120,240',
+      'cdp:mouseMoved@120,240',
+      'cdp:mousePressed@120,240',
+      'cdp:mouseReleased@120,240'
+    ]);
+
+    events.length = 0;
+    const r2 = await inspector.click({ projectId: 'proj-web', x: 300, y: 150, agentName: 'claude-code' });
+    expect(r2['clicked']).toBe(true);
+    expect(r2['trustedInput']).toBe(true);
+    expect(events).toEqual([
+      'probe-coords',
+      'point:click@300,150',
+      'cdp:mouseMoved@300,150',
+      'cdp:mousePressed@300,150',
+      'cdp:mouseReleased@300,150'
+    ]);
+
+    await expect(inspector.click({ projectId: 'proj-web' })).rejects.toThrow(/selector|coordinates/i);
+  });
+
+  it('glides cursor for scroll and dispatches mouseWheel on desktop browser', async () => {
+    const trace: string[] = [];
+    const desktopTarget: DesktopBrowserTarget = {
+      projectId: 'proj-web',
+      supportsNativeInput: true,
+      sendCommand: (async (method: string, params?: Record<string, unknown>) => {
+        if (method === 'Runtime.evaluate') {
+          const expr = String(params?.['expression'] ?? '');
+          if (expr.includes('allowFallback')) {
+            trace.push('commit-scroll');
+            return { result: { value: { scrollTop: 400, scrollLeft: 0, scrollHeight: 2000, clientHeight: 800, movedByY: 400, movedByX: 0, usedFallback: false } } };
+          }
+          trace.push('prepare-scroll');
+          return { result: { value: { found: true, px: 500, py: 360, label: 'Orders', before: { scrollTop: 0, scrollLeft: 0 } } } };
+        }
+        if (method === 'Input.dispatchMouseEvent') {
+          trace.push(`wheel:${params?.['deltaX']},${params?.['deltaY']}@${params?.['x']},${params?.['y']}`);
+          return {};
+        }
+        return {};
+      }) as DesktopBrowserTarget['sendCommand'],
+      onCdpEvent: () => () => undefined,
+      getConsoleLogs: () => [],
+      getNetworkRequests: () => [],
+      getNetworkDetails: async () => null,
+      getUrl: () => 'http://localhost:3000/',
+      pointAt: async ({ x, y, action, message }) => {
+        trace.push(`point:${action}@${x},${y}:${message}`);
+      }
+    };
+    const inspector = new WebViewInspectorService({ adb: {} as WebViewAdbDriver, desktop: { getTarget: async () => desktopTarget } });
+
+    const scrolled = await inspector.scroll({ projectId: 'proj-web', selector: '.orders-list', direction: 'down', amount: 400, agentName: 'claude-code' });
+    expect(scrolled['scrolled']).toBe(true);
+    expect(scrolled['deltaY']).toBe(400);
+    expect(trace).toEqual([
+      'prepare-scroll',
+      'point:scroll@500,360:Scrolling “Orders” down',
+      'wheel:0,400@500,360',
+      'commit-scroll'
+    ]);
+    expect(agentActivityText({ action: 'scroll', direction: 'up' })).toBe('Scrolling up');
+  });
+
+  it('uses capturePageFast immediately when desktop browser window is minimized', async () => {
+    let cdpScreenshotCalled = false;
+    const desktopTarget: DesktopBrowserTarget = {
+      projectId: 'proj-web',
+      supportsNativeInput: true,
+      isMinimized: () => true,
+      capturePageFast: async opts => {
+        expect(opts?.format).toBe('jpeg');
+        return { dataBase64: 'ZmFzdA==', mimeType: 'image/jpeg', widthPx: 1000, heightPx: 700 };
+      },
+      sendCommand: (async (method: string) => {
+        if (method === 'Page.captureScreenshot') cdpScreenshotCalled = true;
+        return {};
+      }) as DesktopBrowserTarget['sendCommand'],
+      onCdpEvent: () => () => undefined,
+      getConsoleLogs: () => [],
+      getNetworkRequests: () => [],
+      getNetworkDetails: async () => null,
+      getUrl: () => 'http://localhost:3000/'
+    };
+    const inspector = new WebViewInspectorService({ adb: {} as WebViewAdbDriver, desktop: { getTarget: async () => desktopTarget } });
+
+    const shot = await inspector.screenshot({ projectId: 'proj-web', format: 'jpeg', quality: 78 });
+    expect(cdpScreenshotCalled).toBe(false);
+    expect(shot.dataBase64).toBe('ZmFzdA==');
+    expect(shot.mimeType).toBe('image/jpeg');
+    expect(shot.metadata['captureMode']).toBe('fast_page_minimized');
+  });
 });

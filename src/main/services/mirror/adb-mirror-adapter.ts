@@ -22,6 +22,7 @@ import {
 } from '../../../shared/mirror-types';
 import type { MobileDevice } from '../../../shared/types';
 import { DeviceManager } from '../device-manager';
+import { optimizeScreenshot } from '../mcp/screenshot-optimizer';
 import { AdbSocketClient } from './adb-socket-client';
 import {
   filterLogEntries,
@@ -231,10 +232,34 @@ export class AdbMirrorAdapter {
     };
   }
 
-  public async captureAdbScreenshot(deviceId: string): Promise<ScreenshotImage> {
+  public async captureAdbScreenshot(
+    deviceId: string,
+    options?: { readonly maxWidth?: number; readonly quality?: number }
+  ): Promise<ScreenshotImage> {
     await this.ensureServerRunning();
     const png = await this.socketClient.execBinary(deviceId, 'screencap -p');
     const dims = parsePngDimensions(png);
+    if (options?.maxWidth !== undefined || options?.quality !== undefined) {
+      const optimized = await optimizeScreenshot({
+        buffer: png,
+        mimeType: 'image/png',
+        widthPx: dims.widthPx,
+        heightPx: dims.heightPx,
+        maxWidth: options.maxWidth,
+        quality: options.quality,
+        filePrefix: `device-${deviceId}`
+      });
+      return {
+        mimeType: optimized.mimeType as ScreenshotImage['mimeType'],
+        dataBase64: optimized.dataBase64,
+        widthPx: optimized.widthPx ?? dims.widthPx,
+        heightPx: optimized.heightPx ?? dims.heightPx,
+        ...(optimized.originalWidthPx ? { originalWidthPx: optimized.originalWidthPx } : {}),
+        ...(optimized.originalHeightPx ? { originalHeightPx: optimized.originalHeightPx } : {}),
+        ...(optimized.filePath ? { filePath: optimized.filePath } : {}),
+        source: 'adb_screencap'
+      };
+    }
     return {
       mimeType: 'image/png',
       dataBase64: png.toString('base64'),

@@ -27,7 +27,7 @@ import { NetworkTracker } from './network-tracker';
 import { ConsoleService } from './console-service';
 import { StorageService } from './storage-service';
 import { agentGlideMs, type AgentPointerRequest, type DesktopBrowserTarget } from './mcp/webview-inspector';
-import { ProtocolError } from '../../shared/mirror-types';
+import { ProtocolError, type AgentApprovalRequest } from '../../shared/mirror-types';
 
 interface SimSession {
   projectId: string;
@@ -169,6 +169,31 @@ export class ChromiumBrowserManager {
   private static sessionListeners = new Set<(info: BrowserSessionInfo) => void>();
   private static startProjectHandler: ((projectId: string) => Promise<unknown>) | null = null;
   private static getMainWindow: (() => BrowserWindow | null) | null = null;
+  private static approvalResolver:
+    | ((approvalId: string, approved: boolean, alwaysAllowScope?: 'tool' | 'tool_package' | 'tool_project') => boolean)
+    | null = null;
+
+  public static setApprovalResolver(
+    resolver: (approvalId: string, approved: boolean, alwaysAllowScope?: 'tool' | 'tool_package' | 'tool_project') => boolean
+  ): void {
+    this.approvalResolver = resolver;
+  }
+
+  public static notifyApprovalRequested(req: AgentApprovalRequest): void {
+    const projectId = req.projectId ?? (req.deviceId.startsWith('desktop-browser:') ? req.deviceId.slice('desktop-browser:'.length) : undefined);
+    const targetSession = projectId ? this.sessions.get(projectId) : undefined;
+    if (targetSession && !targetSession.window.isDestroyed()) {
+      targetSession.window.webContents.send(SIM_CHANNELS.MCP_APPROVAL, { kind: 'requested', request: req });
+    }
+  }
+
+  public static notifyApprovalResolved(approvalId: string): void {
+    for (const s of this.sessions.values()) {
+      if (!s.window.isDestroyed()) {
+        s.window.webContents.send(SIM_CHANNELS.MCP_APPROVAL, { kind: 'resolved', approvalId });
+      }
+    }
+  }
 
   public static init(opts: {
     startProject: (projectId: string) => Promise<unknown>;
@@ -299,6 +324,7 @@ export class ChromiumBrowserManager {
         sandbox: false,
         webviewTag: true,
         spellcheck: false,
+        backgroundThrottling: false,
         additionalArguments: [`--neemo-theme=${light ? 'light' : 'dark'}`]
       }
     });
@@ -344,6 +370,7 @@ export class ChromiumBrowserManager {
       prefs.nodeIntegration = false;
       prefs.nodeIntegrationInSubFrames = false;
       prefs.contextIsolation = true;
+      prefs.backgroundThrottling = false;
       if (params.partition === partition) prefs.sandbox = true;
       if (params.src && !/^(about:blank|https?:)/i.test(params.src)) params.src = 'about:blank';
     });
@@ -445,7 +472,7 @@ export class ChromiumBrowserManager {
    * Returns a unified CDP + console/network target handle for Neemo's desktop browser
    * tab belonging to `projectId` (waiting briefly if the browser just opened).
    */
-  public static async getCdpTarget(projectId: string, waitMs = 4000): Promise<DesktopBrowserTarget> {
+  public static async getCdpTarget(projectId: string, waitMs = 10_000): Promise<DesktopBrowserTarget> {
     const deadline = Date.now() + waitMs;
     let s = this.sessions.get(projectId);
     if (!s || s.window.isDestroyed()) {
@@ -480,6 +507,29 @@ export class ChromiumBrowserManager {
     const sessionRef = s;
     return {
       projectId,
+      supportsNativeInput: true,
+      isMinimized: () => sessionRef.window.isDestroyed() || sessionRef.window.isMinimized(),
+      capturePageFast: async (opts?: { readonly format?: 'png' | 'jpeg'; readonly quality?: number }) => {
+        if (sessionRef.window.isDestroyed() || page.isDestroyed()) {
+          throw new ProtocolError(`Neemo desktop browser for project "${projectId}" is closed.`);
+        }
+        const image = await page.capturePage();
+        if (image.isEmpty()) {
+          throw new ProtocolError('The desktop browser page returned an empty capture.');
+        }
+        const size = image.getSize();
+        const format = opts?.format === 'jpeg' ? 'jpeg' : 'png';
+        const buf =
+          format === 'jpeg'
+            ? image.toJPEG(Math.max(40, Math.min(95, Math.round(opts?.quality ?? 80))))
+            : image.toPNG();
+        return {
+          dataBase64: buf.toString('base64'),
+          mimeType: format === 'jpeg' ? ('image/jpeg' as const) : ('image/png' as const),
+          widthPx: size.width,
+          heightPx: size.height
+        };
+      },
       sendCommand: async <T = any>(method: string, params?: Record<string, unknown>): Promise<T> => {
         if (sessionRef.window.isDestroyed() || page.isDestroyed()) {
           throw new ProtocolError(`Neemo desktop browser for project "${projectId}" is closed.`);
@@ -640,6 +690,13 @@ export class ChromiumBrowserManager {
 
   private static attachPage(s: SimSession, page: WebContents): void {
     s.page = page;
+    try {
+      if (typeof page.setBackgroundThrottling === 'function') {
+        page.setBackgroundThrottling(false);
+      }
+    } catch {
+      /* ignore if unsupported */
+    }
 
     page.on('before-input-event', (event, input) => this.handleShortcut(s, event, input, 'page'));
     page.on('did-navigate', (_e, url) => {
@@ -1118,6 +1175,17 @@ export class ChromiumBrowserManager {
         win.focus();
       }
     });
+
+    ipcMain.handle(
+      SIM_CHANNELS.RESOLVE_APPROVAL,
+      (
+        _event,
+        args: { approvalId?: string; approved?: boolean; alwaysAllowScope?: 'tool' | 'tool_package' | 'tool_project' }
+      ) => {
+        if (!args?.approvalId || !this.approvalResolver) return false;
+        return this.approvalResolver(args.approvalId, Boolean(args.approved), args.alwaysAllowScope);
+      }
+    );
   }
 }
 
